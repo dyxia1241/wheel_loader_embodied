@@ -21,14 +21,3 @@ __pycache__/
 # OS files
 .DS_Store
 Thumbs.db
-
-# Image files (large)
-*.jpeg
-*.jpg
-*.png
-*.gif
-*.bmp
-
-# Generated documents
-frames_*.gv
-frames_*.pdf
