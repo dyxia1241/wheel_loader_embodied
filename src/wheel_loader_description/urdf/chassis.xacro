@@ -1,0 +1,201 @@
+<?xml version="1.0"?>
+<robot xmlns:xacro="http://www.ros.org/wiki/xacro">
+
+  <!-- 整车参数 -->
+  <xacro:property name="wheel_radius" value="0.8"/>
+  <xacro:property name="wheel_width" value="0.3"/>
+  <xacro:property name="track_width" value="2.2"/>
+  <xacro:property name="wheelbase" value="4.5"/>
+
+  <xacro:property name="rear_chassis_length" value="3.0"/>
+  <xacro:property name="front_chassis_length" value="3.0"/>
+  <xacro:property name="chassis_width" value="2.5"/>
+  <xacro:property name="chassis_height" value="1.2"/>
+  <xacro:property name="chassis_z_offset" value="0.6"/>
+
+  <xacro:property name="cab_length" value="1.8"/>
+  <xacro:property name="cab_width" value="1.8"/>
+  <xacro:property name="cab_height" value="1.6"/>
+  <xacro:property name="cab_z_offset" value="1.4"/>
+
+  <!-- base_link: 中央铰接点坐标系
+       位于前后车体之间的铰接销轴中心
+       +X 向前（指向前车体）
+       +Z 向上
+       后车体在 -X 方向，前车体在 +X 方向 -->
+  <link name="base_link">
+    <inertial>
+      <origin xyz="0 0 0" rpy="0 0 0"/>
+      <mass value="50.0"/>
+      <inertia ixx="1.0" iyy="1.0" izz="1.0"
+               ixy="0.0" ixz="0.0" iyz="0.0"/>
+    </inertial>
+    <visual>
+      <origin xyz="0 0 0" rpy="0 0 0"/>
+      <geometry>
+        <sphere radius="0.15"/>
+      </geometry>
+      <material name="red"/>
+    </visual>
+  </link>
+
+  <!-- 后车体（铰接点后方）
+       rear_chassis_link 的原点在铰接点处（与 base_link 重合）
+       车体几何形状和质心均向 -X 方向偏移（向后延伸） -->
+  <xacro:property name="rear_chassis_center_x" value="${-rear_chassis_length/2}"/>
+  <link name="rear_chassis_link">
+    <inertial>
+      <origin xyz="${rear_chassis_center_x} 0 0" rpy="0 0 0"/>
+      <mass value="8000.0"/>
+      <inertia ixx="2000.0" iyy="2800.0" izz="4800.0"
+               ixy="0.0" ixz="0.0" iyz="0.0"/>
+    </inertial>
+    <visual>
+      <origin xyz="${rear_chassis_center_x} 0 ${chassis_z_offset}" rpy="0 0 0"/>
+      <geometry>
+        <box size="${rear_chassis_length} ${chassis_width} ${chassis_height}"/>
+      </geometry>
+      <material name="yellow"/>
+    </visual>
+    <collision>
+      <origin xyz="${rear_chassis_center_x} 0 ${chassis_z_offset}" rpy="0 0 0"/>
+      <geometry>
+        <box size="${rear_chassis_length} ${chassis_width} ${chassis_height}"/>
+      </geometry>
+    </collision>
+  </link>
+
+  <!-- 后车体与铰接点的连接（固定关节，原点重合）
+       rear_chassis_link 的原点在铰接点，与 base_link 重合 -->
+  <joint name="rear_chassis_joint" type="fixed">
+    <parent link="base_link"/>
+    <child link="rear_chassis_link"/>
+    <origin xyz="0 0 0" rpy="0 0 0"/>
+    <axis xyz="0 0 1"/>
+    <limit lower="0" upper="0" effort="10000.0" velocity="0.0"/>
+  </joint>
+
+  <!-- 驾驶室（位于后车体上方，前边缘对齐铰接点）
+       cab_link 原点在驾驶室几何中心
+       驾驶室长度 1.8m，前边缘在铰接点 (x=0)，则中心在 x=-0.9 -->
+  <link name="cab_link">
+    <inertial>
+      <origin xyz="0 0 0" rpy="0 0 0"/>
+      <mass value="500.0"/>
+      <inertia ixx="50.0" iyy="50.0" izz="80.0"
+               ixy="0.0" ixz="0.0" iyz="0.0"/>
+    </inertial>
+    <visual>
+      <origin xyz="0 0 ${cab_z_offset}" rpy="0 0 0"/>
+      <geometry>
+        <box size="${cab_length} ${cab_width} ${cab_height}"/>
+      </geometry>
+      <material name="yellow"/>
+    </visual>
+    <collision>
+      <origin xyz="0 0 ${cab_z_offset}" rpy="0 0 0"/>
+      <geometry>
+        <box size="${cab_length} ${cab_width} ${cab_height}"/>
+      </geometry>
+    </collision>
+  </link>
+
+  <!-- 驾驶室安装在后车体上，前边缘对齐铰接点 (x=0)
+       rear_chassis_link 原点在铰接点，驾驶室中心 x = -cab_length/2 -->
+  <joint name="cab_joint" type="fixed">
+    <parent link="rear_chassis_link"/>
+    <child link="cab_link"/>
+    <origin xyz="${-cab_length/2} 0 ${chassis_height/2}" rpy="0 0 0"/>
+    <axis xyz="0 0 1"/>
+    <limit lower="0" upper="0" effort="10000.0" velocity="0.0"/>
+  </joint>
+
+  <!-- 驾驶室玻璃窗（前窗） -->
+  <link name="cab_window_link">
+    <visual>
+      <origin xyz="0 0 ${cab_z_offset}" rpy="0 0 0"/>
+      <geometry>
+        <box size="0.05 ${cab_width-0.2} ${cab_height-0.3}"/>
+      </geometry>
+      <material name="glass"/>
+    </visual>
+  </link>
+
+  <joint name="cab_window_joint" type="fixed">
+    <parent link="cab_link"/>
+    <child link="cab_window_link"/>
+    <origin xyz="${cab_length/2 - 0.025} 0 0" rpy="0 0 0"/>
+    <axis xyz="0 0 1"/>
+    <limit lower="0" upper="0" effort="10000.0" velocity="0.0"/>
+  </joint>
+
+  <!-- 前车体（铰接点前方，通过铰接关节连接）
+       front_chassis_link 的原点在铰接点处（与 base_link 重合）
+       车体几何形状和质心均向 +X 方向偏移（向前延伸） -->
+  <xacro:property name="front_chassis_center_x" value="${front_chassis_length/2}"/>
+  <link name="front_chassis_link">
+    <inertial>
+      <origin xyz="${front_chassis_center_x} 0 0" rpy="0 0 0"/>
+      <mass value="5000.0"/>
+      <inertia ixx="1500.0" iyy="2000.0" izz="3500.0"
+               ixy="0.0" ixz="0.0" iyz="0.0"/>
+    </inertial>
+    <visual>
+      <origin xyz="${front_chassis_center_x} 0 ${chassis_z_offset}" rpy="0 0 0"/>
+      <geometry>
+        <box size="${front_chassis_length} ${chassis_width} ${chassis_height}"/>
+      </geometry>
+      <material name="yellow"/>
+    </visual>
+    <collision>
+      <origin xyz="${front_chassis_center_x} 0 ${chassis_z_offset}" rpy="0 0 0"/>
+      <geometry>
+        <box size="${front_chassis_length} ${chassis_width} ${chassis_height}"/>
+      </geometry>
+    </collision>
+  </link>
+
+  <!-- 铰接关节：前车体绕 Z 轴相对于 base_link 转动
+       铰接轴位于 base_link 原点（即铰接点）
+       front_chassis_link 的原点在铰接点，与 base_link 重合 -->
+  <joint name="articulation_joint" type="revolute">
+    <parent link="base_link"/>
+    <child link="front_chassis_link"/>
+    <origin xyz="0 0 0" rpy="0 0 0"/>
+    <axis xyz="0 0 1"/>
+    <limit lower="-0.610865" upper="0.610865" effort="50000.0" velocity="1.0"/>
+    <dynamics damping="5.0" friction="1.0"/>
+  </joint>
+
+  <!-- 发动机罩（位于前车体后部上方） -->
+  <link name="hood_link">
+    <inertial>
+      <origin xyz="0 0 0" rpy="0 0 0"/>
+      <mass value="300.0"/>
+      <inertia ixx="20.0" iyy="30.0" izz="40.0"
+               ixy="0.0" ixz="0.0" iyz="0.0"/>
+    </inertial>
+    <visual>
+      <origin xyz="0 0 0.5" rpy="0 0 0"/>
+      <geometry>
+        <box size="1.0 ${chassis_width-0.2} 0.6"/>
+      </geometry>
+      <material name="dark_yellow"/>
+    </visual>
+    <collision>
+      <origin xyz="0 0 0.5" rpy="0 0 0"/>
+      <geometry>
+        <box size="1.0 ${chassis_width-0.2} 0.6"/>
+      </geometry>
+    </collision>
+  </link>
+
+  <joint name="hood_joint" type="fixed">
+    <parent link="front_chassis_link"/>
+    <child link="hood_link"/>
+    <origin xyz="0.8 0 0.6" rpy="0 0 0"/>
+    <axis xyz="0 0 1"/>
+    <limit lower="0" upper="0" effort="10000.0" velocity="0.0"/>
+  </joint>
+
+</robot>

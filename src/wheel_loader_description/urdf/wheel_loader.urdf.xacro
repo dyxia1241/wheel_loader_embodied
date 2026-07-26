@@ -1,0 +1,115 @@
+<?xml version="1.0"?>
+<robot xmlns:xacro="http://www.ros.org/wiki/xacro" name="wheel_loader">
+
+  <!-- 包含子模块 -->
+  <xacro:include filename="chassis.xacro"/>
+  <xacro:include filename="wheels.xacro"/>
+  <xacro:include filename="boom.xacro"/>
+  <xacro:include filename="sensors.xacro"/>
+  <xacro:include filename="ros2_control.xacro"/>
+
+  <!-- 材质定义（直接定义在根 robot 中，确保 RViz 能正确解析） -->
+  <material name="yellow">
+    <color rgba="0.95 0.75 0.05 1.0"/>
+  </material>
+  <material name="dark_yellow">
+    <color rgba="0.85 0.65 0.05 1.0"/>
+  </material>
+  <material name="black">
+    <color rgba="0.1 0.1 0.1 1.0"/>
+  </material>
+  <material name="dark_grey">
+    <color rgba="0.3 0.3 0.3 1.0"/>
+  </material>
+  <material name="grey">
+    <color rgba="0.5 0.5 0.5 1.0"/>
+  </material>
+  <material name="light_grey">
+    <color rgba="0.7 0.7 0.7 1.0"/>
+  </material>
+  <material name="white">
+    <color rgba="0.9 0.9 0.9 1.0"/>
+  </material>
+  <material name="glass">
+    <color rgba="0.5 0.7 0.9 0.6"/>
+  </material>
+  <material name="red">
+    <color rgba="0.9 0.1 0.1 1.0"/>
+  </material>
+
+  <!-- 基础参数 -->
+  <xacro:arg name="controller_config" default=""/>
+
+  <!-- 四个轮子：后轮连 rear_chassis_link，前轮连 front_chassis_link -->
+  <xacro:four_wheels front_parent="front_chassis_link" rear_parent="rear_chassis_link"/>
+
+  <!-- 大臂与铲斗 -->
+  <xacro:boom_and_bucket parent="front_chassis_link"/>
+
+  <!-- 传感器 -->
+  <xacro:wheel_loader_sensors front_parent="front_chassis_link" rear_parent="rear_chassis_link"/>
+
+  <!-- ros2_control -->
+  <xacro:wheel_loader_ros2_control name="wheel_loader_control" controller_config="$(arg controller_config)"/>
+
+  <!--
+    Gazebo 里程计输出：
+    base_link 位于中央铰接点（铰接销轴中心）。
+    +X 方向：车辆前方（指向前车体）。
+    +Z 方向：向上。
+    后车体在 -X 方向，前车体在 +X 方向。
+    输出的 odometry 位姿即铰接点位姿。
+  -->
+  <gazebo>
+    <plugin filename="gz-sim-odometry-publisher-system"
+            name="gz::sim::systems::OdometryPublisher">
+      <odom_frame>odom</odom_frame>
+      <robot_base_frame>base_link</robot_base_frame>
+      <odom_publish_frequency>50</odom_publish_frequency>
+      <dimensions>3</dimensions>
+    </plugin>
+  </gazebo>
+
+  <!-- 保留后车体固定关节（让 Gazebo 不合并 rear_chassis_link 到 base_link） -->
+  <gazebo reference="rear_chassis_joint">
+    <preserveFixedJoint>true</preserveFixedJoint>
+  </gazebo>
+
+  <!-- 地面接触摩擦参数 -->
+  <gazebo reference="front_left_wheel_link">
+    <mu1>1.5</mu1>
+    <mu2>1.5</mu2>
+    <kp>1000000.0</kp>
+    <kd>1.0</kd>
+    <minDepth>0.001</minDepth>
+    <maxVel>1.0</maxVel>
+  </gazebo>
+
+  <gazebo reference="front_right_wheel_link">
+    <mu1>1.5</mu1>
+    <mu2>1.5</mu2>
+    <kp>1000000.0</kp>
+    <kd>1.0</kd>
+    <minDepth>0.001</minDepth>
+    <maxVel>1.0</maxVel>
+  </gazebo>
+
+  <gazebo reference="rear_left_wheel_link">
+    <mu1>1.5</mu1>
+    <mu2>1.5</mu2>
+    <kp>1000000.0</kp>
+    <kd>1.0</kd>
+    <minDepth>0.001</minDepth>
+    <maxVel>1.0</maxVel>
+  </gazebo>
+
+  <gazebo reference="rear_right_wheel_link">
+    <mu1>1.5</mu1>
+    <mu2>1.5</mu2>
+    <kp>1000000.0</kp>
+    <kd>1.0</kd>
+    <minDepth>0.001</minDepth>
+    <maxVel>1.0</maxVel>
+  </gazebo>
+
+</robot>

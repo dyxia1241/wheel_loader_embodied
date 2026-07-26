@@ -1,0 +1,155 @@
+<?xml version="1.0"?>
+<robot xmlns:xacro="http://www.ros.org/wiki/xacro">
+
+  <!-- 大臂参数 -->
+  <xacro:property name="boom_length" value="2.8"/>
+  <xacro:property name="boom_width" value="0.25"/>
+  <xacro:property name="boom_height" value="0.2"/>
+  <xacro:property name="boom_mass" value="800.0"/>
+
+  <!-- 铲斗参数 -->
+  <xacro:property name="bucket_length" value="1.5"/>
+  <xacro:property name="bucket_width" value="1.8"/>
+  <xacro:property name="bucket_height" value="0.8"/>
+  <xacro:property name="bucket_mass" value="400.0"/>
+
+  <!-- 大臂与铲斗 -->
+  <xacro:macro name="boom_and_bucket" params="parent">
+
+    <!-- 大臂连杆 -->
+    <link name="boom_link">
+      <inertial>
+        <origin xyz="${boom_length/2} 0 0" rpy="0 0 0"/>
+        <mass value="${boom_mass}"/>
+        <inertia ixx="20.0" iyy="200.0" izz="200.0"
+                 ixy="0.0" ixz="0.0" iyz="0.0"/>
+      </inertial>
+      <visual>
+        <origin xyz="${boom_length/2} 0 0" rpy="0 0 0"/>
+        <geometry>
+          <box size="${boom_length} ${boom_width} ${boom_height}"/>
+        </geometry>
+        <material name="dark_grey">
+        <color rgba="0.3 0.3 0.3 1.0"/>
+      </material>
+      </visual>
+      <collision>
+        <origin xyz="${boom_length/2} 0 0" rpy="0 0 0"/>
+        <geometry>
+          <box size="${boom_length} ${boom_width} ${boom_height}"/>
+        </geometry>
+      </collision>
+    </link>
+
+    <!-- 大臂举升关节（前车体前部上方）
+         axis = -Y，正角度使大臂前端向上运动（举升） -->
+    <joint name="boom_lift_joint" type="revolute">
+      <parent link="${parent}"/>
+      <child link="boom_link"/>
+      <origin xyz="2.5 0 0.8" rpy="0 0 0"/>
+      <axis xyz="0 -1 0"/>
+      <limit lower="-0.174533" upper="0.959931" effort="80000.0" velocity="0.3"/>
+      <dynamics damping="500.0" friction="200.0"/>
+    </joint>
+
+    <!-- 液压缸外观（简化） -->
+    <link name="boom_cylinder_link">
+      <visual>
+        <origin xyz="0.6 0 0" rpy="0 0 0"/>
+        <geometry>
+          <cylinder radius="0.08" length="1.2"/>
+        </geometry>
+        <material name="grey">
+        <color rgba="0.5 0.5 0.5 1.0"/>
+      </material>
+      </visual>
+    </link>
+
+    <joint name="boom_cylinder_joint" type="fixed">
+      <parent link="boom_link"/>
+      <child link="boom_cylinder_link"/>
+      <origin xyz="0 0 -0.15" rpy="0 0.3 0"/>
+      <axis xyz="0 0 1"/>
+      <limit lower="0" upper="0" effort="10000.0" velocity="0.0"/>
+    </joint>
+
+    <!-- 铲斗连杆 -->
+    <link name="bucket_link">
+      <inertial>
+        <origin xyz="${bucket_length/2} 0 -0.1" rpy="0 0 0"/>
+        <mass value="${bucket_mass}"/>
+        <inertia ixx="30.0" iyy="40.0" izz="50.0"
+                 ixy="0.0" ixz="0.0" iyz="0.0"/>
+      </inertial>
+      <visual>
+        <!-- 铲斗主体 -->
+        <origin xyz="${bucket_length/2} 0 -0.1" rpy="0 0 0"/>
+        <geometry>
+          <box size="${bucket_length} ${bucket_width} ${bucket_height}"/>
+        </geometry>
+        <material name="dark_grey">
+        <color rgba="0.3 0.3 0.3 1.0"/>
+      </material>
+      </visual>
+      <visual>
+        <!-- 铲斗底部加厚 -->
+        <origin xyz="${bucket_length/2} 0 -0.35" rpy="0 0 0"/>
+        <geometry>
+          <box size="${bucket_length} ${bucket_width} 0.15"/>
+        </geometry>
+        <material name="dark_grey">
+        <color rgba="0.3 0.3 0.3 1.0"/>
+      </material>
+      </visual>
+      <visual>
+        <!-- 铲斗背板 -->
+        <origin xyz="0.1 0 0.15" rpy="0 0 0"/>
+        <geometry>
+          <box size="0.15 ${bucket_width} 0.5"/>
+        </geometry>
+        <material name="dark_grey">
+        <color rgba="0.3 0.3 0.3 1.0"/>
+      </material>
+      </visual>
+      <collision>
+        <origin xyz="${bucket_length/2} 0 -0.1" rpy="0 0 0"/>
+        <geometry>
+          <box size="${bucket_length} ${bucket_width} ${bucket_height}"/>
+        </geometry>
+      </collision>
+    </link>
+
+    <!-- 铲斗翻转关节 -->
+    <joint name="bucket_tilt_joint" type="revolute">
+      <parent link="boom_link"/>
+      <child link="bucket_link"/>
+      <origin xyz="${boom_length} 0 0" rpy="0 0 0"/>
+      <axis xyz="0 1 0"/>
+      <limit lower="-1.0472" upper="0.785398" effort="40000.0" velocity="0.4"/>
+      <dynamics damping="300.0" friction="150.0"/>
+    </joint>
+
+    <!-- 翻斗液压缸外观（简化） -->
+    <link name="bucket_cylinder_link">
+      <visual>
+        <origin xyz="0.4 0 0" rpy="0 0 0"/>
+        <geometry>
+          <cylinder radius="0.06" length="0.8"/>
+        </geometry>
+        <material name="grey">
+        <color rgba="0.5 0.5 0.5 1.0"/>
+      </material>
+      </visual>
+    </link>
+
+    <joint name="bucket_cylinder_joint" type="fixed">
+      <parent link="bucket_link"/>
+      <child link="bucket_cylinder_link"/>
+      <origin xyz="-0.3 0 0.3" rpy="0 -0.5 0"/>
+      <axis xyz="0 0 1"/>
+      <limit lower="0" upper="0" effort="10000.0" velocity="0.0"/>
+    </joint>
+
+  </xacro:macro>
+
+</robot>

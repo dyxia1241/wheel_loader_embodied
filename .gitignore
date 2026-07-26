@@ -1,0 +1,34 @@
+# Build directories
+build/
+install/
+log/
+
+# IDE cache
+.trae/
+.vscode/
+.idea/
+
+# Generated files
+*.pyc
+__pycache__/
+
+# Temporary files
+*.tmp
+*.bak
+*.swp
+*~
+
+# OS files
+.DS_Store
+Thumbs.db
+
+# Image files (large)
+*.jpeg
+*.jpg
+*.png
+*.gif
+*.bmp
+
+# Generated documents
+frames_*.gv
+frames_*.pdf
