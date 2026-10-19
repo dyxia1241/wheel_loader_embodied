@@ -24,6 +24,11 @@ Each episode has `seed`, `success`, and `num_samples` attributes and these time-
 The last transition must be terminated or truncated. Dataset splits must be made by complete
 episode, never by individual frames. The current smoke data contains no images.
 
+The optional mobile RGB task is intentionally not wired into this state-only schema yet. Its live
+observation and synchronization contract is `wheel_loader_policy_camera_v1`; a future image dataset
+schema must store RGB, camera frame number, simulation timestamp, intrinsics, and camera pose
+together before any VLA/WAM collection is enabled.
+
 The policy manifest binds the model, source dataset, task ID, observation/action dimensions, control
 period, safe fallback action, inference timeout, and maximum per-step action change with SHA-256
 digests. Deployment rejects any mismatch before sending an action to the simulator.

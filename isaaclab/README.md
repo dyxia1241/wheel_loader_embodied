@@ -1,9 +1,9 @@
 # Wheel Loader Isaac Lab migration
 
-This directory contains the first fixed-operation migration from Gazebo to Isaac Lab.
-The vehicle base is fixed and the smoke test only commands `boom_lift_joint` and
-`bucket_tilt_joint`. One block and one sphere are included as inexpensive rigid-material
-proxies. Cameras and parallel environments are disabled for the initial resource-safe test.
+This directory contains the wheel-loader migration from Gazebo to Isaac Lab. The original
+fixed-operation task remains available, and the current main task drives a mobile loader into a
+20-cube pile. The validated state task keeps cameras disabled; an independent, resource-bounded
+RGB variant now provides the visual interface needed for later VLA/WAM work.
 
 ## Pinned runtime
 
@@ -61,6 +61,10 @@ From the repository root:
 
 # Evaluate the registered mobile task on three isolated seeds, headless and without cameras.
 ./isaaclab/run_mobile_scoop_task.sh
+
+# Exercise the independent RGB task for 10 simulated seconds with one headless camera.
+# This validates the interface and expert rollout; it does not collect or train.
+./isaaclab/run_mobile_vision_smoke.sh
 ```
 
 The smoke-test report is written to `isaaclab/logs/headless_smoke.json`. Override the
@@ -81,7 +85,8 @@ and minimum available system memory was 28 GiB. Final boom and bucket tracking e
 - The bucket uses an open compound collision shape, so rigid objects can enter it.
 - The registered fixed-base task validates scoop, curl, lift, success termination, metrics,
   golden trajectory recording, and deterministic replay.
-- RGB/RGB-D dataset observations remain disabled. The current golden dataset is state-only.
+- The current golden dataset and state-policy lifecycle remain state-only. The independent RGB
+  task exposes images and sensor metadata, but no image dataset is collected by default.
 - Large-scale collection and training remain disabled until the 20-seed formal quality gate passes.
 
 The mobile-scoop scene loads a
@@ -110,12 +115,25 @@ or above `1.50 m` for `0.40 s`. The reset currently applies only `+-5 mm` longit
 wider lateral and physical domain randomization remain a later robustness gate. The state-feedback
 expert uses measured base position, bucket closure, containment, and lift state to change phases.
 
+`Isaac-WheelLoader-Mobile-Scoop-RGB-Direct-v0` preserves that action, reward, reset, success, and
+expert logic while changing the policy observation to a dictionary with `state: [155]` float32 and
+`rgb: [240, 320, 3]` uint8. Its single cab-front camera is attached to `base_link`, runs at 15 Hz
+under the 30 Hz control loop, and publishes frame number, monotonic simulation timestamp, intrinsic
+matrix, and world pose in `extras["sensor_metadata"]["policy_camera"]`. Depth and segmentation are
+off. The source-controlled camera contract is in
+`isaaclab/wheel_loader_task/vision_contract.py`.
+
 The resource-safe mobile evaluator launches seeds 42, 43, and 44 as isolated sequential processes
 because repeated in-process reset currently closes this Isaac runtime. Each process still uses one
 environment, no cameras, and the same GPU/RAM watchdog. The validated smoke passed 3/3 episodes in
 195-196 control steps, retained and lifted 1-2 cubes, used 3.637 GiB peak process RSS, and stayed
 below 3.7 GiB total GPU use. Its aggregate report is
 `isaaclab/logs/mobile_task/smoke.json`.
+
+The bounded RGB smoke uses one environment and one camera in headless mode. Its validated 300-step
+run covered 10 simulated seconds, preserved one expert success, produced 138 distinct camera frames,
+and used 5564 MiB peak total GPU memory without triggering the 18 GiB watchdog. The report and two
+small preview frames are written under `isaaclab/logs/mobile_vision/` and remain ignored by Git.
 
 ## Minimal closed loop
 

@@ -138,7 +138,8 @@ class WheelLoaderMobileScoopEnv(DirectRLEnv):
             target=self.position_targets, joint_ids=self.position_joint_ids
         )
 
-    def _get_observations(self) -> dict[str, torch.Tensor]:
+    def _get_state_observation(self) -> torch.Tensor:
+        """Build the stable 155-D state vector shared by state and vision tasks."""
         self._compute_task_state()
         root_pos_local = self.loader.data.root_pos_w.torch - self.scene.env_origins
         root_quat = self.loader.data.root_quat_w.torch
@@ -200,12 +201,15 @@ class WheelLoaderMobileScoopEnv(DirectRLEnv):
             ),
             dim=-1,
         )
-        if observation.shape[-1] != self.cfg.observation_space:
+        if observation.shape[-1] != self.cfg.state_observation_dim:
             raise RuntimeError(
-                f"Observation size mismatch: expected {self.cfg.observation_space}, "
+                f"State observation size mismatch: expected {self.cfg.state_observation_dim}, "
                 f"got {observation.shape[-1]}."
             )
-        return {"policy": observation}
+        return observation
+
+    def _get_observations(self) -> dict[str, torch.Tensor]:
+        return {"policy": self._get_state_observation()}
 
     def _get_rewards(self) -> torch.Tensor:
         root_local = self.loader.data.root_pos_w.torch - self.scene.env_origins

@@ -19,6 +19,7 @@ class WheelLoaderMobileScoopEnvCfg(DirectRLEnvCfg):
     is_finite_horizon = True
     action_space = 3
     observation_space = 155
+    state_observation_dim = 155
     state_space = 0
     ui_window_class_type = None
 

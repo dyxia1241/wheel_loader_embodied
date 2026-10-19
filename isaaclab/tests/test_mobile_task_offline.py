@@ -25,6 +25,14 @@ assert asset_paths_spec is not None and asset_paths_spec.loader is not None
 mobile_asset_paths = importlib.util.module_from_spec(asset_paths_spec)
 asset_paths_spec.loader.exec_module(mobile_asset_paths)
 
+vision_contract_spec = importlib.util.spec_from_file_location(
+    "vision_contract",
+    PROJECT_ROOT / "isaaclab" / "wheel_loader_task" / "vision_contract.py",
+)
+assert vision_contract_spec is not None and vision_contract_spec.loader is not None
+vision_contract = importlib.util.module_from_spec(vision_contract_spec)
+vision_contract_spec.loader.exec_module(vision_contract)
+
 
 class MobileAssetPathsTest(unittest.TestCase):
     def test_content_hash_changes_with_source_and_paths_are_canonical(self) -> None:
@@ -60,6 +68,31 @@ class MobileAssetPathsTest(unittest.TestCase):
 
                 payload.write_text("<robot name='payload-v2'/>", encoding="utf-8")
                 self.assertNotEqual(first_digest, mobile_asset_paths.asset_digest())
+
+
+class MobileVisionContractTest(unittest.TestCase):
+    def test_policy_camera_contract_is_bounded_and_hashed(self) -> None:
+        contract = vision_contract.build_policy_camera_contract(control_hz=30.0)
+        digest = vision_contract.validate_policy_camera_contract(contract)
+        self.assertEqual(digest, contract["sha256"])
+        self.assertEqual(contract["observation"]["rgb_shape_nhwc"], [240, 320, 3])
+        self.assertEqual(contract["timing"]["camera_hz"], 15.0)
+        self.assertEqual(
+            contract["resource_profile"],
+            {
+                "headless_default": True,
+                "num_envs": 1,
+                "camera_count": 1,
+                "depth_enabled": False,
+                "segmentation_enabled": False,
+            },
+        )
+
+    def test_policy_camera_contract_rejects_mutation(self) -> None:
+        contract = vision_contract.build_policy_camera_contract(control_hz=30.0)
+        contract["timing"]["camera_hz"] = 30.0
+        with self.assertRaisesRegex(ValueError, "SHA-256"):
+            vision_contract.validate_policy_camera_contract(contract)
 
 
 def seed_report(seed: int, success: bool = True) -> dict:

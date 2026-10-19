@@ -117,3 +117,33 @@ written to `isaaclab/logs/mobile_task/smoke.json`.
 The validated three-seed smoke passed 3/3 episodes in 195-196 steps. It lifted 1, 2, and 1 retained
 cubes respectively, while peak process RSS was 3.637 GiB and peak total GPU memory stayed below
 3.7 GiB. This establishes mechanics and interfaces; it is not a wide-randomization benchmark.
+
+## Mobile RGB interface
+
+Gym ID: `Isaac-WheelLoader-Mobile-Scoop-RGB-Direct-v0`
+
+This is an independent visual variant of the mobile task. The state-only ID and its 155-D tensor
+contract are unchanged. The RGB variant keeps the same 3-D action, dynamics, expert, reward, reset,
+and success definitions, and returns:
+
+- `observations["policy"]["state"]`: `[N, 155]` float32
+- `observations["policy"]["rgb"]`: `[N, 240, 320, 3]` uint8 RGB
+- `extras["sensor_metadata"]["policy_camera"]`: frame counter, monotonic simulation timestamp,
+  `3x3` intrinsic matrix, world position, and XYZW world quaternion
+
+The cab-front pinhole camera is rigidly attached to `base_link`. It renders at 15 Hz while control
+runs at 30 Hz, so consecutive control observations deliberately hold the latest frame. The initial
+profile is fixed to one camera and one environment; depth and segmentation are disabled. Its
+versioned and hashed interface lives in `vision_contract.py`.
+
+Run the bounded headless smoke from the repository root:
+
+```bash
+./isaaclab/run_mobile_vision_smoke.sh
+```
+
+The launcher requires at least 14 GiB free VRAM and 16 GiB available RAM, and stops the simulator
+above 18 GiB total GPU use or below 4 GiB available RAM. It executes 300 control steps, validates
+the image shape/type/rate/calibration/pose, requires one expert success, and writes only a JSON
+report plus two preview PNGs under `isaaclab/logs/mobile_vision/`. It does not start collection,
+training, or model inference.
