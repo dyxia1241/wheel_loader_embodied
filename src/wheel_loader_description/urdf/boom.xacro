@@ -14,7 +14,8 @@
   <xacro:property name="bucket_mass" value="400.0"/>
 
   <!-- 大臂与铲斗 -->
-  <xacro:macro name="boom_and_bucket" params="parent">
+  <xacro:macro name="boom_and_bucket"
+               params="parent bucket_lip_height:=0.24 bucket_cutting_edge_length:=0.0 bucket_cutting_edge_pitch:=-0.35 bucket_cutting_edge_z:=-0.37 bucket_cutting_edge_thickness:=0.03">
 
     <!-- 大臂连杆 -->
     <link name="boom_link">
@@ -82,20 +83,10 @@
                  ixy="0.0" ixz="0.0" iyz="0.0"/>
       </inertial>
       <visual>
-        <!-- 铲斗主体 -->
-        <origin xyz="${bucket_length/2} 0 -0.1" rpy="0 0 0"/>
+        <!-- 铲斗底板：保持前方和上方开放，允许离散物料进入。 -->
+        <origin xyz="${bucket_length/2} 0 -0.44" rpy="0 0 0"/>
         <geometry>
-          <box size="${bucket_length} ${bucket_width} ${bucket_height}"/>
-        </geometry>
-        <material name="dark_grey">
-        <color rgba="0.3 0.3 0.3 1.0"/>
-      </material>
-      </visual>
-      <visual>
-        <!-- 铲斗底部加厚 -->
-        <origin xyz="${bucket_length/2} 0 -0.35" rpy="0 0 0"/>
-        <geometry>
-          <box size="${bucket_length} ${bucket_width} 0.15"/>
+          <box size="${bucket_length} ${bucket_width} 0.12"/>
         </geometry>
         <material name="dark_grey">
         <color rgba="0.3 0.3 0.3 1.0"/>
@@ -103,18 +94,94 @@
       </visual>
       <visual>
         <!-- 铲斗背板 -->
-        <origin xyz="0.1 0 0.15" rpy="0 0 0"/>
+        <origin xyz="0.08 0 -0.05" rpy="0 0 0"/>
         <geometry>
-          <box size="0.15 ${bucket_width} 0.5"/>
+          <box size="0.16 ${bucket_width} ${bucket_height}"/>
         </geometry>
         <material name="dark_grey">
         <color rgba="0.3 0.3 0.3 1.0"/>
       </material>
       </visual>
-      <collision>
-        <origin xyz="${bucket_length/2} 0 -0.1" rpy="0 0 0"/>
+      <visual>
+        <!-- 左侧板 -->
+        <origin xyz="${bucket_length/2} ${bucket_width/2 - 0.06} -0.05" rpy="0 0 0"/>
         <geometry>
-          <box size="${bucket_length} ${bucket_width} ${bucket_height}"/>
+          <box size="${bucket_length} 0.12 ${bucket_height}"/>
+        </geometry>
+        <material name="dark_grey">
+        <color rgba="0.3 0.3 0.3 1.0"/>
+      </material>
+      </visual>
+      <visual>
+        <!-- 右侧板 -->
+        <origin xyz="${bucket_length/2} ${-bucket_width/2 + 0.06} -0.05" rpy="0 0 0"/>
+        <geometry>
+          <box size="${bucket_length} 0.12 ${bucket_height}"/>
+        </geometry>
+        <material name="dark_grey">
+        <color rgba="0.3 0.3 0.3 1.0"/>
+        </material>
+      </visual>
+      <visual>
+        <!-- 低矮切削刃/前唇：抑制球状物在收斗阶段直接滚出。 -->
+        <origin xyz="${bucket_length - 0.05} 0 ${-0.42 + bucket_lip_height/2}" rpy="0 0 0"/>
+        <geometry>
+          <box size="0.10 ${bucket_width} ${bucket_lip_height}"/>
+        </geometry>
+        <material name="dark_grey">
+        <color rgba="0.3 0.3 0.3 1.0"/>
+      </material>
+      </visual>
+      <xacro:if value="${bucket_cutting_edge_length > 0}">
+        <visual>
+          <!-- Mobile scoop 的薄切入板：初始开斗姿态下接近水平。 -->
+          <origin xyz="${bucket_length + bucket_cutting_edge_length/2 - 0.04} 0 ${bucket_cutting_edge_z}"
+                  rpy="0 ${bucket_cutting_edge_pitch} 0"/>
+          <geometry>
+            <box size="${bucket_cutting_edge_length} ${bucket_width} ${bucket_cutting_edge_thickness}"/>
+          </geometry>
+          <material name="dark_grey">
+            <color rgba="0.3 0.3 0.3 1.0"/>
+          </material>
+        </visual>
+      </xacro:if>
+      <collision>
+        <origin xyz="${bucket_length/2} 0 -0.44" rpy="0 0 0"/>
+        <geometry>
+          <box size="${bucket_length} ${bucket_width} 0.12"/>
+        </geometry>
+      </collision>
+      <xacro:if value="${bucket_cutting_edge_length > 0}">
+        <collision>
+          <origin xyz="${bucket_length + bucket_cutting_edge_length/2 - 0.04} 0 ${bucket_cutting_edge_z}"
+                  rpy="0 ${bucket_cutting_edge_pitch} 0"/>
+          <geometry>
+            <box size="${bucket_cutting_edge_length} ${bucket_width} ${bucket_cutting_edge_thickness}"/>
+          </geometry>
+        </collision>
+      </xacro:if>
+      <collision>
+        <origin xyz="0.08 0 -0.05" rpy="0 0 0"/>
+        <geometry>
+          <box size="0.16 ${bucket_width} ${bucket_height}"/>
+        </geometry>
+      </collision>
+      <collision>
+        <origin xyz="${bucket_length/2} ${bucket_width/2 - 0.06} -0.05" rpy="0 0 0"/>
+        <geometry>
+          <box size="${bucket_length} 0.12 ${bucket_height}"/>
+        </geometry>
+      </collision>
+      <collision>
+        <origin xyz="${bucket_length/2} ${-bucket_width/2 + 0.06} -0.05" rpy="0 0 0"/>
+        <geometry>
+          <box size="${bucket_length} 0.12 ${bucket_height}"/>
+        </geometry>
+      </collision>
+      <collision>
+        <origin xyz="${bucket_length - 0.05} 0 ${-0.42 + bucket_lip_height/2}" rpy="0 0 0"/>
+        <geometry>
+          <box size="0.10 ${bucket_width} ${bucket_lip_height}"/>
         </geometry>
       </collision>
     </link>

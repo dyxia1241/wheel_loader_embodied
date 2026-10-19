@@ -2,6 +2,20 @@
 build/
 install/
 log/
+.venv/
+isaaclab/assets/usd/
+isaaclab/assets/usd_*/
+isaaclab/assets/generated/
+isaaclab/assets/urdf/wheel_loader.urdf
+isaaclab/assets/urdf/wheel_loader_mobile.urdf
+isaaclab/logs/
+isaaclab/.cache/
+isaaclab/data/
+isaaclab/artifacts/
+isaaclab/checkpoints/
+isaaclab/runs/
+isaaclab/videos/
+*.mp4
 
 # IDE cache
 .trae/
@@ -11,6 +25,9 @@ log/
 # Generated files
 *.pyc
 __pycache__/
+.pytest_cache/
+.coverage
+htmlcov/
 
 # Temporary files
 *.tmp

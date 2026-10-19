@@ -1,0 +1,34 @@
+<?xml version="1.0"?>
+<robot name="payload_cube_rounded_collision">
+  <link name="payload_cube">
+    <inertial>
+      <origin xyz="0 0 0" rpy="0 0 0"/>
+      <mass value="28.0"/>
+      <inertia ixx="1.1667" iyy="1.1667" izz="1.1667"
+               ixy="0.0" ixz="0.0" iyz="0.0"/>
+    </inertial>
+
+    <!-- The visible payload stays a 0.5 m solid block. -->
+    <visual>
+      <origin xyz="0 0 0" rpy="0 0 0"/>
+      <geometry>
+        <box size="0.5 0.5 0.5"/>
+      </geometry>
+      <material name="loader_orange">
+        <color rgba="0.88 0.34 0.055 1.0"/>
+      </material>
+    </visual>
+
+    <!-- Eight overlapping spheres form a rounded-box collision proxy.  The
+         rounded lower edge lets a thin bucket cutting edge generate an upward
+         contact force instead of locking against a perfectly vertical face. -->
+    <collision><origin xyz="-0.09 -0.09 -0.09"/><geometry><sphere radius="0.145"/></geometry></collision>
+    <collision><origin xyz="-0.09 -0.09  0.09"/><geometry><sphere radius="0.145"/></geometry></collision>
+    <collision><origin xyz="-0.09  0.09 -0.09"/><geometry><sphere radius="0.145"/></geometry></collision>
+    <collision><origin xyz="-0.09  0.09  0.09"/><geometry><sphere radius="0.145"/></geometry></collision>
+    <collision><origin xyz=" 0.09 -0.09 -0.09"/><geometry><sphere radius="0.145"/></geometry></collision>
+    <collision><origin xyz=" 0.09 -0.09  0.09"/><geometry><sphere radius="0.145"/></geometry></collision>
+    <collision><origin xyz=" 0.09  0.09 -0.09"/><geometry><sphere radius="0.145"/></geometry></collision>
+    <collision><origin xyz=" 0.09  0.09  0.09"/><geometry><sphere radius="0.145"/></geometry></collision>
+  </link>
+</robot>

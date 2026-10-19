@@ -1,0 +1,24 @@
+{
+  "schema": "wheel_loader_deployment_config_v1",
+  "task_id": "Isaac-WheelLoader-Fixed-Scoop-Direct-v0",
+  "observation_dim": 28,
+  "action_dim": 2,
+  "control_dt": 0.03333333333333333,
+  "runtime": {
+    "device": "cuda:0",
+    "headless": true,
+    "cameras_enabled": false,
+    "num_envs": 1
+  },
+  "safety": {
+    "max_action_delta": 0.1,
+    "inference_timeout_ms": 10.0,
+    "max_fallback_rate": 0.0,
+    "failure_action": "hold_last"
+  },
+  "resources": {
+    "minimum_free_gpu_mib": 12000,
+    "maximum_total_gpu_mib": 22000,
+    "minimum_free_system_memory_gib": 16
+  }
+}

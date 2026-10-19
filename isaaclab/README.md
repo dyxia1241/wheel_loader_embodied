@@ -1,0 +1,135 @@
+# Wheel Loader Isaac Lab migration
+
+This directory contains the first fixed-operation migration from Gazebo to Isaac Lab.
+The vehicle base is fixed and the smoke test only commands `boom_lift_joint` and
+`bucket_tilt_joint`. One block and one sphere are included as inexpensive rigid-material
+proxies. Cameras and parallel environments are disabled for the initial resource-safe test.
+
+## Pinned runtime
+
+- Ubuntu 22.04
+- Python 3.12 virtual environment: `../IsaacLab/env_isaaclab`
+- Isaac Sim 6.1.0.0
+- Isaac Lab commit: `75e9c8ce12b27ecc5dc17a3de822e39cc6506d80`
+- PyTorch 2.12.0
+
+The Isaac environment is isolated from the ROS 2 Humble Python 3.10 environment. Do not
+source ROS 2 and then install packages into the Isaac environment.
+
+## Commands
+
+From the repository root:
+
+```bash
+# Recreate the pinned environment if needed.
+./isaaclab/scripts/setup_environment.sh
+
+# Expand Xacro, validate URDF, and convert it to fixed-base USD.
+./isaaclab/scripts/build_assets.sh
+
+# Run one environment, no cameras, no GUI, and exit after one 2400-step cycle.
+./isaaclab/run_headless.sh
+
+# Evaluate the registered scoop-and-lift task with its deterministic baseline.
+./isaaclab/run_scoop_task.sh
+
+# Run the bounded state-only collect/validate/replay/train/deploy smoke loop.
+./isaaclab/run_closed_loop_smoke.sh
+
+# Validate the training/deployment/evaluation lifecycle without training or simulation.
+./isaaclab/run_closed_loop_dry_run.sh
+
+# Validate the expert, collect golden trajectories, validate them offline, and replay them.
+# The default is a two-seed smoke and does not train a model.
+./isaaclab/run_golden_quality_gate.sh
+
+# After the formal 20-seed gate passes, fit the bounded CPU policy and evaluate it.
+./isaaclab/run_golden_overfit.sh
+
+# Record one headless 720p scripted-expert episode to ../pics/expert_episode.mp4.
+./isaaclab/run_expert_video.sh
+
+# Render the mobile-base, 20-large-cube scoop scene to ../pics/mobile_cube_scoop_scene.png.
+./isaaclab/run_mobile_scene_render.sh
+
+# Preconvert the mobile loader and shared payload cube once. The render/demo launchers
+# also invoke this idempotent step automatically.
+./isaaclab/scripts/build_mobile_assets.sh
+
+# Run the scripted drive-in/curl/lift demo and record ../pics/mobile_scoop_expert.mp4.
+./isaaclab/run_mobile_scoop_demo.sh
+```
+
+The smoke-test report is written to `isaaclab/logs/headless_smoke.json`. Override the
+finite run length with `ISAAC_STEPS=3600`. Keep `num_envs=1` and cameras disabled until a
+single-environment benchmark is stable. The launcher refuses to start below 12 GiB of free
+VRAM or 16 GiB of available system RAM. While Isaac Sim is running, a watchdog terminates it
+if total GPU memory use exceeds 22 GiB or available system RAM falls below 4 GiB.
+
+The validated 2400-step run completed the full 20-second scripted cycle at about 341
+simulation steps/s. Peak total GPU memory use was 4036 MiB, peak process RSS was 3.33 GiB,
+and minimum available system memory was 28 GiB. Final boom and bucket tracking errors were
+0.024944 rad and 0.005856 rad, respectively.
+
+## Current scope
+
+- The wheel-loader chassis and wheels are held at zero position.
+- Only the boom and bucket execute a conservative scripted cycle.
+- The bucket uses an open compound collision shape, so rigid objects can enter it.
+- The registered fixed-base task validates scoop, curl, lift, success termination, metrics,
+  golden trajectory recording, and deterministic replay.
+- RGB/RGB-D dataset observations remain disabled. The current golden dataset is state-only.
+- Large-scale collection and training remain disabled until the 20-seed formal quality gate passes.
+
+The next mobile-scoop scene is kept separate from the validated fixed-base task. It loads a
+floating-base wheel-loader asset with velocity-controlled wheel joints and places 20 rigid cubes,
+each 0.50 m wide, in a three-level ground pile ahead of the lowered bucket. The resource-guarded
+render command uses one environment and one RGB camera; it does not collect data or train a model.
+The loader and cube URDFs are converted into a content-addressed directory under
+`isaaclab/assets/generated/mobile_scoop/`; every cube references the same preconverted USD.
+Repeated launches therefore reuse one asset version rather than creating one conversion cache per
+cube. Generated USDs, logs, datasets, checkpoints, model artifacts, runs, and videos are ignored by
+Git; their source URDFs, configurations, task code, scripts, documentation, and tests are tracked.
+
+## Formal task
+
+`Isaac-WheelLoader-Fixed-Scoop-Direct-v0` is registered under
+`isaaclab/wheel_loader_task`. It provides a 2-D action space, 28-D state observation,
+reset randomization, shaped rewards, explicit success/termination criteria, episode metrics,
+and a deterministic expert baseline. See `isaaclab/wheel_loader_task/README.md` for the complete
+contract. This first fixed-base task starts with material at the bucket mouth; acquiring material
+from a ground pile requires base motion or a stationary feeding fixture.
+
+## Minimal closed loop
+
+The bounded smoke pipeline under `isaaclab/closed_loop` collects two expert episodes, validates and
+replays them, fits a tiny CPU-only behavior-cloning model, and deploys it for three unseen-seed
+episodes. Its offline dry-run only prepares and verifies lifecycle records; it executes no training
+or simulation. Neither path enables cameras or large-scale processing. See
+`isaaclab/closed_loop/README.md` and `isaaclab/closed_loop/SCHEMA.md` for the artifact contract.
+
+## Golden trajectory quality gate
+
+`run_golden_quality_gate.sh` is the pre-scaling gate. It runs one headless environment at a time,
+with cameras disabled and the GPU/RAM watchdog enabled. The default `GOLDEN_EPISODES=2` only checks
+the mechanics of expert validation, collection, offline validation, and deterministic replay. It
+records `formal_gate_passed=false` and never starts training.
+
+After the two-seed smoke is stable, run the formal 20-seed gate explicitly:
+
+```bash
+GOLDEN_EPISODES=20 GOLDEN_SEED_START=4200 ./isaaclab/run_golden_quality_gate.sh
+```
+
+The formal gate requires at least 90% expert success, 20 successful trajectories, exact task and
+dataset hashes, and replay error at or below `1e-3`. Its report is written to
+`isaaclab/logs/golden_quality/formal/summary.json`.
+
+The validated formal run contains 20/20 successful episodes and 1,640 transitions. All recorded
+observations, joints, bucket states, and object states replayed with zero measured error. The formal
+dataset is `isaaclab/data/golden_expert.hdf5`.
+
+`run_golden_overfit.sh` refuses to fit until that formal report and dataset hash match. It performs
+one CPU closed-form ridge solve, checks train/holdout RMSE, verifies model/data/task-contract hashes,
+then deploys on locked seeds 9001-9003 and applies the evaluation gates. It does not load a large
+model or promote the resulting release candidate.

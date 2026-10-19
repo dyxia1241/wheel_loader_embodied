@@ -1,7 +1,7 @@
 import os
 from ament_index_python.packages import get_package_share_directory
 from launch import LaunchDescription
-from launch.actions import ExecuteProcess, DeclareLaunchArgument, OpaqueFunction
+from launch.actions import ExecuteProcess, DeclareLaunchArgument, OpaqueFunction, TimerAction
 from launch.substitutions import LaunchConfiguration
 from launch_ros.actions import Node
 import xacro
@@ -12,6 +12,8 @@ def launch_setup(context, *args, **kwargs):
 
     gui_value = LaunchConfiguration('gui').perform(context).lower()
     use_gui = gui_value == 'true'
+    disable_shm_value = LaunchConfiguration('disable_shm').perform(context).lower()
+    disable_shm = disable_shm_value == 'true'
 
     os.environ['ROS2CLI_DISABLE_DAEMON'] = '1'
     os.environ['ROS_DOMAIN_ID'] = '0'
@@ -24,7 +26,7 @@ def launch_setup(context, *args, **kwargs):
     os.environ['IGN_GAZEBO_RESOURCE_PATH'] = resource_path
 
     fastdds_config = os.path.join(pkg_path, 'config', 'fastdds_no_shm.xml')
-    if os.path.exists(fastdds_config):
+    if disable_shm and os.path.exists(fastdds_config):
         os.environ['FASTRTPS_DEFAULT_PROFILES_FILE'] = fastdds_config
 
     xacro_file = os.path.join(pkg_path, 'urdf', 'wheel_loader.urdf.xacro')
@@ -39,7 +41,7 @@ def launch_setup(context, *args, **kwargs):
     gazebo_env = os.environ.copy()
     gazebo_env['IGN_GAZEBO_SYSTEM_PLUGIN_PATH'] = plugin_path
     gazebo_env['IGN_GAZEBO_RESOURCE_PATH'] = resource_path
-    if os.path.exists(fastdds_config):
+    if disable_shm and os.path.exists(fastdds_config):
         gazebo_env['FASTRTPS_DEFAULT_PROFILES_FILE'] = fastdds_config
 
     if use_gui:
@@ -176,7 +178,38 @@ def launch_setup(context, *args, **kwargs):
             output='screen',
             parameters=[{'use_sim_time': True}]
         )
-        actions.append(rviz)
+        lidar_frame_alias = Node(
+            package='tf2_ros',
+            executable='static_transform_publisher',
+            name='lidar_frame_alias',
+            arguments=[
+                '--x', '0', '--y', '0', '--z', '0',
+                '--roll', '0', '--pitch', '0', '--yaw', '0',
+                '--frame-id', 'lidar_link',
+                '--child-frame-id', 'wheel_loader/front_chassis_link/lidar',
+            ],
+            output='screen',
+        )
+        set_camera_pose = ExecuteProcess(
+            cmd=[
+                'ign', 'service',
+                '-s', '/gui/move_to/pose',
+                '--reqtype', 'ignition.msgs.GUICamera',
+                '--reptype', 'ignition.msgs.Boolean',
+                '--timeout', '5000',
+                '--req', (
+                    'pose: { position: { x: -10, y: -10, z: 6.5 }, '
+                    'orientation: { x: -0.0817177315, y: 0.2076021705, '
+                    'z: 0.3570403029, w: 0.9070533464 } }'
+                ),
+            ],
+            output='screen',
+        )
+        actions.extend([
+            rviz,
+            lidar_frame_alias,
+            TimerAction(period=5.0, actions=[set_camera_pose]),
+        ])
 
     return actions
 
@@ -187,6 +220,11 @@ def generate_launch_description():
             'gui',
             default_value='false',
             description='Enable GUI: true/false'
+        ),
+        DeclareLaunchArgument(
+            'disable_shm',
+            default_value='false',
+            description='Use the bundled Fast DDS profile with shared memory disabled'
         ),
         OpaqueFunction(function=launch_setup),
     ])

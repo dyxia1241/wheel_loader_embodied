@@ -1,0 +1,22 @@
+{
+  "schema": "wheel_loader_evaluation_config_v1",
+  "task_id": "Isaac-WheelLoader-Fixed-Scoop-Direct-v0",
+  "locked_seeds": [
+    9001,
+    9002,
+    9003
+  ],
+  "require_exact_seed_set": true,
+  "gates": {
+    "min_episodes": 3,
+    "min_success_rate": 1.0,
+    "max_fallback_rate": 0.0,
+    "max_latency_p95_ms": 10.0,
+    "max_action_delta_l2": 0.15,
+    "min_mean_contained_fraction": 1.0,
+    "min_mean_peak_object_height": 0.9,
+    "max_invalid_state_terminations": 0,
+    "max_out_of_bounds_terminations": 0,
+    "max_timeout_terminations": 0
+  }
+}

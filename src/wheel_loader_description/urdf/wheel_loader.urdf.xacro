@@ -39,12 +39,22 @@
 
   <!-- 基础参数 -->
   <xacro:arg name="controller_config" default=""/>
+  <xacro:arg name="bucket_lip_height" default="0.24"/>
+  <xacro:arg name="bucket_cutting_edge_length" default="0.0"/>
+  <xacro:arg name="bucket_cutting_edge_pitch" default="-0.35"/>
+  <xacro:arg name="bucket_cutting_edge_z" default="-0.37"/>
+  <xacro:arg name="bucket_cutting_edge_thickness" default="0.03"/>
 
   <!-- 四个轮子：后轮连 rear_chassis_link，前轮连 front_chassis_link -->
   <xacro:four_wheels front_parent="front_chassis_link" rear_parent="rear_chassis_link"/>
 
   <!-- 大臂与铲斗 -->
-  <xacro:boom_and_bucket parent="front_chassis_link"/>
+  <xacro:boom_and_bucket parent="front_chassis_link"
+                         bucket_lip_height="$(arg bucket_lip_height)"
+                         bucket_cutting_edge_length="$(arg bucket_cutting_edge_length)"
+                         bucket_cutting_edge_pitch="$(arg bucket_cutting_edge_pitch)"
+                         bucket_cutting_edge_z="$(arg bucket_cutting_edge_z)"
+                         bucket_cutting_edge_thickness="$(arg bucket_cutting_edge_thickness)"/>
 
   <!-- 传感器 -->
   <xacro:wheel_loader_sensors front_parent="front_chassis_link" rear_parent="rear_chassis_link"/>

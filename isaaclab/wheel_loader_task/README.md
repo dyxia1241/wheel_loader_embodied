@@ -1,0 +1,81 @@
+# Fixed wheel-loader scoop-and-lift task
+
+Gym ID: `Isaac-WheelLoader-Fixed-Scoop-Direct-v0`
+
+This is an Isaac Lab `DirectRLEnv` task for the first fixed-position manipulation
+milestone. The chassis, steering articulation, and wheels are held fixed. A policy controls
+only the boom and bucket and must retain one cuboid and one sphere while lifting both objects.
+
+Because the base cannot drive the cutting edge into a pile, reset places the two objects on the
+rear half of the lowered bucket floor. This represents the state immediately after a stationary
+approach. Ground-pile acquisition needs either base motion or a redesigned stationary feeding
+fixture and is not counted as solved by this task.
+
+## Interface
+
+- Physics rate: 120 Hz
+- Control rate: 30 Hz (`decimation=4`)
+- Episode limit: 16 s / 480 control steps
+- Action space: two continuous values in `[-1, 1]`
+  - action 0 maps to boom target `[-0.16, 0.72]` rad
+  - action 1 maps to bucket target `[-0.85, 0.55]` rad
+- Observation space: 28 state values
+  - normalized controlled joint position: 2
+  - normalized controlled joint velocity: 2
+  - previous action: 2
+  - bucket position in the environment: 3
+  - bucket forward and up axes: 6
+  - two object positions in the bucket frame: 6
+  - two object linear velocities: 6
+  - normalized episode progress: 1
+
+No image observations are enabled in this resource-safe version. Camera observations can be
+added later without changing the action, reset, reward, or evaluation contract.
+
+## Objective and termination
+
+An object is considered contained when its center lies inside the configured open bucket volume.
+An episode succeeds when both objects are contained, both centers are at least `0.90 m` high, and
+that condition remains true for `0.40 s`. Success terminates the episode. Invalid numerical state,
+objects leaving the task bounds, and the episode time limit also terminate or truncate it.
+
+The dense reward combines object-to-bucket proximity, containment, and lift progress. Action-rate
+and controlled-joint velocity penalties regularize motion. A one-time terminal bonus is issued on
+success. Every reset restores the robot and both objects, adds up to `2.5 cm` XY object jitter, and
+clears all episode metrics.
+
+Reported metrics include success, containment fraction, mean and peak object height, hold time,
+episode return, terminal object positions, and terminal bucket-frame positions.
+
+## Resource-safe evaluation
+
+From the repository root:
+
+```bash
+./isaaclab/run_scoop_task.sh
+```
+
+The runner defaults to one headless environment with cameras disabled. It refuses to start below
+12 GiB free VRAM or 16 GiB available RAM, and its watchdog stops the process above 22 GiB total GPU
+use or below 4 GiB available RAM. The JSON report is written to
+`isaaclab/logs/scoop_task_eval.json`.
+
+The deterministic baseline policy is exposed as `scripted_expert_action()`. It is intended for
+task validation and initial trajectory collection, not as the final controller.
+
+The validated single-environment baseline reached success in 82 control steps (2.73 simulated
+seconds), with both object centers at about 1.10 m. A two-environment vectorized check also reached
+2/2 successes. The two-environment run used about 3.54 GiB peak process RSS and 3.25 GiB peak total
+GPU memory on the development machine.
+
+To construct the task from another Python entry point, launch Isaac Sim first, add this directory
+to `PYTHONPATH`, import `wheel_loader_task` to register the task, and call Gym:
+
+```python
+import gymnasium as gym
+from wheel_loader_task import TASK_ID, WheelLoaderScoopEnvCfg
+
+cfg = WheelLoaderScoopEnvCfg()
+env = gym.make(TASK_ID, cfg=cfg)
+observations, info = env.reset(seed=42)
+```

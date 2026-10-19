@@ -1,0 +1,6 @@
+build:
+  executor: sequential
+  event-handlers:
+    - console_cohesion+
+  cmake-args:
+    - -DCMAKE_BUILD_TYPE=RelWithDebInfo
