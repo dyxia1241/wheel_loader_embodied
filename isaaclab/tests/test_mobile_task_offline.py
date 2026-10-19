@@ -1,0 +1,120 @@
+"""CPU-only tests for mobile asset identity and evaluation aggregation."""
+
+from __future__ import annotations
+
+import copy
+import importlib.util
+import sys
+import tempfile
+import unittest
+from pathlib import Path
+from unittest.mock import patch
+
+
+PROJECT_ROOT = Path(__file__).resolve().parents[2]
+sys.path.insert(0, str(PROJECT_ROOT / "isaaclab"))
+sys.path.insert(0, str(PROJECT_ROOT / "isaaclab" / "scripts"))
+
+from summarize_mobile_scoop_task import summarize_reports  # noqa: E402
+
+asset_paths_spec = importlib.util.spec_from_file_location(
+    "mobile_asset_paths",
+    PROJECT_ROOT / "isaaclab" / "wheel_loader_task" / "mobile_asset_paths.py",
+)
+assert asset_paths_spec is not None and asset_paths_spec.loader is not None
+mobile_asset_paths = importlib.util.module_from_spec(asset_paths_spec)
+asset_paths_spec.loader.exec_module(mobile_asset_paths)
+
+
+class MobileAssetPathsTest(unittest.TestCase):
+    def test_content_hash_changes_with_source_and_paths_are_canonical(self) -> None:
+        with tempfile.TemporaryDirectory() as temp_dir:
+            root = Path(temp_dir)
+            robot = root / "wheel_loader_mobile.urdf"
+            payload = root / "payload_cube_rounded_collision.urdf"
+            generated = root / "generated"
+            robot.write_text("<robot name='loader'/>", encoding="utf-8")
+            payload.write_text("<robot name='payload'/>", encoding="utf-8")
+            with (
+                patch.object(mobile_asset_paths, "ROBOT_URDF", robot),
+                patch.object(mobile_asset_paths, "PAYLOAD_URDF", payload),
+                patch.object(mobile_asset_paths, "GENERATED_ROOT", generated),
+            ):
+                first_digest = mobile_asset_paths.asset_digest()
+                self.assertEqual(len(first_digest), 16)
+                self.assertIn(first_digest, str(mobile_asset_paths.loader_usd_path()))
+                self.assertIn(first_digest, str(mobile_asset_paths.payload_usd_path()))
+                with self.assertRaises(FileNotFoundError):
+                    mobile_asset_paths.require_preconverted_assets()
+
+                loader_usd = mobile_asset_paths.loader_usd_path()
+                payload_usd = mobile_asset_paths.payload_usd_path()
+                loader_usd.parent.mkdir(parents=True)
+                payload_usd.parent.mkdir(parents=True)
+                loader_usd.write_text("#usda", encoding="utf-8")
+                payload_usd.write_text("#usda", encoding="utf-8")
+                self.assertEqual(
+                    mobile_asset_paths.require_preconverted_assets(),
+                    (loader_usd, payload_usd),
+                )
+
+                payload.write_text("<robot name='payload-v2'/>", encoding="utf-8")
+                self.assertNotEqual(first_digest, mobile_asset_paths.asset_digest())
+
+
+def seed_report(seed: int, success: bool = True) -> dict:
+    return {
+        "schema": "wheel_loader_mobile_scoop_task_eval_v1",
+        "status": "passed" if success else "failed",
+        "task_id": "Isaac-WheelLoader-Mobile-Scoop-Direct-v0",
+        "policy": "state_feedback_expert_v1",
+        "headless": True,
+        "cameras_enabled": False,
+        "device": "cuda:0",
+        "num_envs": 1,
+        "seeds": [seed],
+        "reset_seed_method": "python_numpy_torch_before_reset",
+        "episodes": 1,
+        "successes": int(success),
+        "success_rate": float(success),
+        "observation_dim": 155,
+        "action_dim": 3,
+        "control_dt": 1.0 / 30.0,
+        "asset_digest": "a" * 16,
+        "loader_usd": "/generated/loader.usda",
+        "payload_usd": "/generated/payload.usda",
+        "wall_seconds": 1.0,
+        "peak_process_rss_gib": 2.0,
+        "episode_results": [{"seed": seed, "success": success}],
+    }
+
+
+class MobileSummaryTest(unittest.TestCase):
+    def test_passed_reports_are_aggregated_in_order(self) -> None:
+        reports = [seed_report(42), seed_report(43), seed_report(44)]
+        paths = [Path(f"seed_{seed}.json") for seed in (42, 43, 44)]
+        result = summarize_reports(reports, paths)
+        self.assertEqual(result["status"], "passed")
+        self.assertEqual(result["seeds"], [42, 43, 44])
+        self.assertEqual(result["successes"], 3)
+        self.assertEqual(result["wall_seconds"], 3.0)
+
+    def test_mismatch_and_duplicate_seed_are_rejected(self) -> None:
+        mismatch = seed_report(43)
+        mismatch["action_dim"] = 4
+        with self.assertRaisesRegex(ValueError, "action_dim"):
+            summarize_reports(
+                [seed_report(42), mismatch],
+                [Path("seed_42.json"), Path("seed_43.json")],
+            )
+
+        duplicate = copy.deepcopy(seed_report(42))
+        with self.assertRaisesRegex(ValueError, "duplicate"):
+            summarize_reports(
+                [seed_report(42), duplicate],
+                [Path("first.json"), Path("second.json")],
+            )
+
+
+if __name__ == "__main__":
+    unittest.main()

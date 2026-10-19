@@ -58,6 +58,9 @@ From the repository root:
 
 # Run the scripted drive-in/curl/lift demo and record ../pics/mobile_scoop_expert.mp4.
 ./isaaclab/run_mobile_scoop_demo.sh
+
+# Evaluate the registered mobile task on three isolated seeds, headless and without cameras.
+./isaaclab/run_mobile_scoop_task.sh
 ```
 
 The smoke-test report is written to `isaaclab/logs/headless_smoke.json`. Override the
@@ -81,7 +84,7 @@ and minimum available system memory was 28 GiB. Final boom and bucket tracking e
 - RGB/RGB-D dataset observations remain disabled. The current golden dataset is state-only.
 - Large-scale collection and training remain disabled until the 20-seed formal quality gate passes.
 
-The next mobile-scoop scene is kept separate from the validated fixed-base task. It loads a
+The mobile-scoop scene loads a
 floating-base wheel-loader asset with velocity-controlled wheel joints and places 20 rigid cubes,
 each 0.50 m wide, in a three-level ground pile ahead of the lowered bucket. The resource-guarded
 render command uses one environment and one RGB camera; it does not collect data or train a model.
@@ -99,6 +102,20 @@ reset randomization, shaped rewards, explicit success/termination criteria, epis
 and a deterministic expert baseline. See `isaaclab/wheel_loader_task/README.md` for the complete
 contract. This first fixed-base task starts with material at the bucket mouth; acquiring material
 from a ground pile requires base motion or a stationary feeding fixture.
+
+`Isaac-WheelLoader-Mobile-Scoop-Direct-v0` is the formal ground-pile acquisition task. Its 3-D
+action controls wheel velocity, boom position, and bucket position; its 155-D state observation
+contains vehicle, bucket, and all 20 cube states. Success requires retaining at least one cube at
+or above `1.50 m` for `0.40 s`. The reset currently applies only `+-5 mm` longitudinal pile jitter;
+wider lateral and physical domain randomization remain a later robustness gate. The state-feedback
+expert uses measured base position, bucket closure, containment, and lift state to change phases.
+
+The resource-safe mobile evaluator launches seeds 42, 43, and 44 as isolated sequential processes
+because repeated in-process reset currently closes this Isaac runtime. Each process still uses one
+environment, no cameras, and the same GPU/RAM watchdog. The validated smoke passed 3/3 episodes in
+195-196 control steps, retained and lifted 1-2 cubes, used 3.637 GiB peak process RSS, and stayed
+below 3.7 GiB total GPU use. Its aggregate report is
+`isaaclab/logs/mobile_task/smoke.json`.
 
 ## Minimal closed loop
 

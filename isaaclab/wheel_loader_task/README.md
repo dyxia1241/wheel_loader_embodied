@@ -1,4 +1,6 @@
-# Fixed wheel-loader scoop-and-lift task
+# Wheel-loader scoop-and-lift tasks
+
+## Fixed-base task
 
 Gym ID: `Isaac-WheelLoader-Fixed-Scoop-Direct-v0`
 
@@ -79,3 +81,39 @@ cfg = WheelLoaderScoopEnvCfg()
 env = gym.make(TASK_ID, cfg=cfg)
 observations, info = env.reset(seed=42)
 ```
+
+## Mobile ground-pile task
+
+Gym ID: `Isaac-WheelLoader-Mobile-Scoop-Direct-v0`
+
+This `DirectRLEnv` task starts the free-base loader in front of the three-level pile of 20 large
+cubes. It formalizes the complete drive-in, curl, retain, and lift sequence used by the mobile
+demonstration.
+
+- Physics/control rates: 120 Hz / 30 Hz
+- Episode limit: 12 s / 360 control steps
+- Action: 3 normalized values for wheel velocity, boom position, and bucket position
+- Observation: 155 state values covering base pose/velocity/direction, wheel and implement joints,
+  prior action, bucket pose axes, 20 cube positions in the bucket frame, 20 cube velocities, and
+  episode progress
+- Success: at least one cube remains inside the configured bucket volume at `z >= 1.50 m` for
+  `0.40 s`
+- Reset variation: the complete pile receives a seed-controlled longitudinal offset up to `5 mm`;
+  lateral/domain randomization is deliberately deferred
+- Policy baseline: `state_feedback_expert_action()` changes settle, approach, curl, lift, and hold
+  phases from measured task state and applies per-action rate limits
+
+Run the bounded evaluator from the repository root:
+
+```bash
+./isaaclab/run_mobile_scoop_task.sh
+```
+
+Seeds 42, 43, and 44 run in isolated sequential Isaac processes to avoid a repeated-reset shutdown
+in the current runtime. At no point are multiple environments or cameras active. Override the small
+seed set with `MOBILE_TASK_SEEDS="51 52 53"`; at most five seeds are accepted. The aggregate JSON is
+written to `isaaclab/logs/mobile_task/smoke.json`.
+
+The validated three-seed smoke passed 3/3 episodes in 195-196 steps. It lifted 1, 2, and 1 retained
+cubes respectively, while peak process RSS was 3.637 GiB and peak total GPU memory stayed below
+3.7 GiB. This establishes mechanics and interfaces; it is not a wide-randomization benchmark.
