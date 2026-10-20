@@ -147,3 +147,12 @@ above 18 GiB total GPU use or below 4 GiB available RAM. It executes 300 control
 the image shape/type/rate/calibration/pose, requires one expert success, and writes only a JSON
 report plus two preview PNGs under `isaaclab/logs/mobile_vision/`. It does not start collection,
 training, or model inference.
+
+For the single-episode LeRobot bridge, the 155-D state is split at collection time. Indices 3:25
+form a 22-D deployable proprioceptive input: base linear/angular velocity, forward direction, four
+wheel velocities, steering/boom/bucket position and velocity, and the previous three actions.
+Absolute base position, bucket world truth, all cube positions/velocities, and episode progress are
+not actor inputs. The entries preserve the task's existing normalization: linear velocity `/5`,
+angular velocity `/3`, wheel velocity `/12`, normalized joint positions, joint-velocity divisors
+`[1.0, 0.3, 0.4]`, and bounded previous actions. The state-feedback expert may still use simulator
+truth as a demonstration teacher.

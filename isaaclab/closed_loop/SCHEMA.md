@@ -24,10 +24,26 @@ Each episode has `seed`, `success`, and `num_samples` attributes and these time-
 The last transition must be terminated or truncated. Dataset splits must be made by complete
 episode, never by individual frames. The current smoke data contains no images.
 
-The optional mobile RGB task is intentionally not wired into this state-only schema yet. Its live
-observation and synchronization contract is `wheel_loader_policy_camera_v1`; a future image dataset
-schema must store RGB, camera frame number, simulation timestamp, intrinsics, and camera pose
-together before any VLA/WAM collection is enabled.
+The mobile RGB task remains separate from this state-only HDF5 schema. Its live observation and
+synchronization contract is `wheel_loader_policy_camera_v1`; the LeRobot bridge below stores RGB,
+camera frame number, simulation timestamp, intrinsics, and camera pose together.
+
+## LeRobot visual dataset contract
+
+`wheel_loader_lerobot_contract_v1` is the first visual/VLA dataset boundary. It targets LeRobot
+Dataset v3.0 at 15 FPS and stores RGB as video plus low-dimensional Parquet features. Its formal
+model inputs are only `observation.images.policy_camera` and the 22-D `observation.state`; the
+155-D cube-aware state is stored as `sim.privileged_state` and must not be selected by training.
+
+Collection first writes `wheel_loader_lerobot_staging_v1`, including exact simulator timestamps,
+camera frame indices, two-tick action holds, camera calibration/pose, task metrics, task/camera/asset
+hashes, and one PNG per sample. Only a successful episode may be converted. Conversion happens
+after Isaac exits, in a separate CPU-only LeRobot 0.4.3 environment, and produces Parquet, MP4, and
+metadata through the public `create/add_frame/save_episode/finalize` API. The validation gate reloads
+the resulting dataset, compares every low-dimensional value with staging, decodes the MP4, and
+checks that no training or Hub upload occurred. A separate camera-free replay applies each stored
+action for its recorded two-tick hold and must reproduce success with state and reward error at or
+below `1e-3`.
 
 The policy manifest binds the model, source dataset, task ID, observation/action dimensions, control
 period, safe fallback action, inference timeout, and maximum per-step action change with SHA-256

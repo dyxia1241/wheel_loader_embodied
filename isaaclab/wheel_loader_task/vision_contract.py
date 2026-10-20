@@ -16,6 +16,10 @@ POLICY_CAMERA_WIDTH = 320
 POLICY_CAMERA_HEIGHT = 240
 POLICY_CAMERA_CHANNELS = 3
 POLICY_CAMERA_HZ = 15.0
+# Isaac Lab updates RTX sensors when the elapsed time crosses ``update_period``.
+# A one-microsecond scheduling margin avoids occasionally waiting for a third
+# 30 Hz control render because of a strict floating-point boundary check.
+POLICY_CAMERA_UPDATE_PERIOD_S = (1.0 / POLICY_CAMERA_HZ) - 1.0e-6
 POLICY_CAMERA_FOCAL_LENGTH_MM = 18.0
 POLICY_CAMERA_HORIZONTAL_APERTURE_MM = 22.5
 POLICY_CAMERA_CLIPPING_RANGE_M = (0.10, 100.0)
@@ -62,6 +66,7 @@ def build_policy_camera_contract(control_hz: float = 30.0) -> dict[str, Any]:
         "timing": {
             "control_hz": float(control_hz),
             "camera_hz": POLICY_CAMERA_HZ,
+            "sensor_update_period_s": POLICY_CAMERA_UPDATE_PERIOD_S,
             "sample_mode": "latest_frame_hold",
             "frame_field": "sensor_metadata/policy_camera/frame",
             "timestamp_field": "sensor_metadata/policy_camera/timestamp_s",
@@ -124,6 +129,7 @@ __all__ = [
     "POLICY_CAMERA_NAME",
     "POLICY_CAMERA_PARENT_BODY",
     "POLICY_CAMERA_SCHEMA",
+    "POLICY_CAMERA_UPDATE_PERIOD_S",
     "POLICY_CAMERA_WIDTH",
     "build_policy_camera_contract",
     "validate_policy_camera_contract",

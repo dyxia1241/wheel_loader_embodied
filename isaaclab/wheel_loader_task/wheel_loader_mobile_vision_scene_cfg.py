@@ -11,9 +11,9 @@ from .vision_contract import (
     POLICY_CAMERA_FOCAL_LENGTH_MM,
     POLICY_CAMERA_HEIGHT,
     POLICY_CAMERA_HORIZONTAL_APERTURE_MM,
-    POLICY_CAMERA_HZ,
     POLICY_CAMERA_MOUNT_POSITION_M,
     POLICY_CAMERA_MOUNT_QUAT_XYZW,
+    POLICY_CAMERA_UPDATE_PERIOD_S,
     POLICY_CAMERA_WIDTH,
 )
 from .wheel_loader_mobile_scene_cfg import MobileCubeScoopSceneCfg
@@ -25,7 +25,7 @@ class MobileCubeScoopVisionSceneCfg(MobileCubeScoopSceneCfg):
 
     policy_camera: CameraCfg = CameraCfg(
         prim_path="{ENV_REGEX_NS}/WheelLoader/Geometry/base_link/PolicyCamera",
-        update_period=1.0 / POLICY_CAMERA_HZ,
+        update_period=POLICY_CAMERA_UPDATE_PERIOD_S,
         height=POLICY_CAMERA_HEIGHT,
         width=POLICY_CAMERA_WIDTH,
         data_types=["rgb"],

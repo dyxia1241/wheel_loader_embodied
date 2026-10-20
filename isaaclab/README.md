@@ -65,6 +65,13 @@ From the repository root:
 # Exercise the independent RGB task for 10 simulated seconds with one headless camera.
 # This validates the interface and expert rollout; it does not collect or train.
 ./isaaclab/run_mobile_vision_smoke.sh
+
+# Create the isolated CPU-only LeRobot 0.4.3 conversion environment.
+./isaaclab/scripts/setup_lerobot_environment.sh
+
+# Collect, convert, reload, and validate exactly one successful LeRobot v3 episode.
+# Isaac and the CPU-only converter run sequentially; no training or Hub upload occurs.
+./isaaclab/run_lerobot_episode_smoke.sh
 ```
 
 The smoke-test report is written to `isaaclab/logs/headless_smoke.json`. Override the
@@ -134,6 +141,26 @@ The bounded RGB smoke uses one environment and one camera in headless mode. Its 
 run covered 10 simulated seconds, preserved one expert success, produced 138 distinct camera frames,
 and used 5564 MiB peak total GPU memory without triggering the 18 GiB watchdog. The report and two
 small preview frames are written under `isaaclab/logs/mobile_vision/` and remain ignored by Git.
+
+## LeRobot single-episode bridge
+
+The visual task has a versioned LeRobot v3 bridge under `isaaclab/lerobot_bridge`. It records a
+simulator-neutral staging episode first, closes Isaac Sim, then converts the episode with the
+separate CPU-only `../env_lerobot` environment pinned to LeRobot 0.4.3. The actor-facing input is
+one 240x320 RGB frame plus a 22-D deployable proprioceptive vector. The original 155-D simulator
+state is retained as `sim.privileged_state` for QA and is explicitly excluded from training inputs.
+
+The dataset runs at 15 Hz under the 30 Hz control loop. The expert selects one action per new camera
+frame and holds it for two control ticks, so image, state, and action rows share one fixed sampling
+clock. A camera-free deterministic replay must reproduce the success and remain within the stored
+state/reward tolerance. The one-episode smoke writes ignored artifacts under `isaaclab/data/lerobot*` and reports
+under `isaaclab/logs/lerobot_smoke/`. It does not train, upload, or collect multiple episodes.
+
+The validated seed-42 smoke contains one successful 123-frame episode covering 245 control steps.
+It retained and lifted three cubes, decoded all 123 H.264 frames, and reproduced the action sequence
+with zero measured state error and `2.98e-8` maximum interval-reward error. Collection peaked at
+5383 MiB total GPU use and 6.878 GiB process RSS; no OOM guard fired. The final LeRobot dataset is
+about 494 kB, while lossless staging frames occupy about 6.1 MB.
 
 ## Minimal closed loop
 
