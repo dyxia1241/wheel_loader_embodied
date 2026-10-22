@@ -86,6 +86,18 @@ def stratified_parameters(count: int, plan_seed: int) -> list[dict[str, float]]:
     return result
 
 
+def replacement_parameters(count: int, replacement_seed: int) -> list[dict[str, float]]:
+    """Draw deterministic replacement candidates across the full approved box."""
+    rng = random.Random(replacement_seed)
+    return [
+        {
+            name: minimum + rng.random() * (maximum - minimum)
+            for name, (minimum, maximum) in PILOT_V1_RANGES.items()
+        }
+        for _ in range(count)
+    ]
+
+
 def split_for_index(index: int, count: int) -> str:
     validation_count = max(1, round(count * 0.10)) if count >= 10 else 0
     test_count = max(1, round(count * 0.10)) if count >= 10 else 0
@@ -101,18 +113,41 @@ def main() -> None:
     parser.add_argument("--count", type=int, default=30)
     parser.add_argument("--seed-start", type=int, default=1000)
     parser.add_argument("--plan-seed", type=int, default=20261022)
+    parser.add_argument("--reject-indices", nargs="*", type=int, default=[])
+    parser.add_argument("--replacement-seed", type=int, default=20261023)
     parser.add_argument("--output-dir", type=Path, required=True)
     parser.add_argument("--replace", action="store_true")
     args = parser.parse_args()
     if not 5 <= args.count <= 1000:
         raise ValueError("--count must be between 5 and 1000.")
-    if args.seed_start < 0 or args.plan_seed < 0:
+    if args.seed_start < 0 or args.plan_seed < 0 or args.replacement_seed < 0:
         raise ValueError("Seeds must be non-negative.")
+    rejected_indices = sorted(set(args.reject_indices))
+    if len(rejected_indices) != len(args.reject_indices):
+        raise ValueError("--reject-indices must not contain duplicates.")
+    if any(index < 5 or index >= args.count for index in rejected_indices):
+        raise ValueError("Rejected indices must exclude canaries and stay inside the plan.")
 
     output_dir = prepare_output(args.output_dir, args.replace)
     samples = stratified_parameters(args.count, args.plan_seed)
     for index in range(min(5, args.count)):
         samples[index] = canary_parameters(index)
+    rejected_records: list[dict[str, Any]] = []
+    replacements = replacement_parameters(len(rejected_indices), args.replacement_seed)
+    for index, replacement in zip(rejected_indices, replacements, strict=True):
+        original = build_episode_randomization(
+            episode_index=index,
+            seed=args.seed_start + index,
+            split=split_for_index(index, args.count),
+            parameters=samples[index],
+        )
+        rejected_records.append(
+            {
+                "episode_index": index,
+                "rejected_spec_sha256": original["sha256"],
+            }
+        )
+        samples[index] = replacement
 
     episodes: list[dict[str, Any]] = []
     for index, parameters in enumerate(samples):
@@ -142,6 +177,11 @@ def main() -> None:
         "plan_seed": args.plan_seed,
         "seed_start": args.seed_start,
         "canary_indices": list(range(min(5, args.count))),
+        "successful_only_selection": {
+            "preflight": "state_feedback_expert_camera_free_isolated_process",
+            "rejected_candidates": rejected_records,
+            "replacement_seed": args.replacement_seed,
+        },
         "split_counts": {
             split: sum(item["split"] == split for item in episodes)
             for split in ("train", "validation", "test")

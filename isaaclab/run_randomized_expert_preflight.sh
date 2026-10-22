@@ -5,6 +5,7 @@ PROJECT_ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 MANIP_ROOT="$(dirname "$PROJECT_ROOT")"
 LEROBOT_ENV="${LEROBOT_ENV:-$MANIP_ROOT/env_lerobot}"
 EPISODE_COUNT="${LEROBOT_BATCH_EPISODES:-30}"
+EPISODE_START="${LEROBOT_PREFLIGHT_START_AT:-0}"
 EPISODE_LIMIT="${LEROBOT_PREFLIGHT_STOP_AFTER:-$EPISODE_COUNT}"
 PLAN_DIR="${LEROBOT_PLAN_DIR:-$PROJECT_ROOT/isaaclab/data/lerobot_plans/pilot_v1_30}"
 LOG_DIR="${LEROBOT_PREFLIGHT_LOG_DIR:-$PROJECT_ROOT/isaaclab/logs/lerobot_batch/pilot_v1_30/preflight}"
@@ -13,12 +14,13 @@ if [[ ! -x "$LEROBOT_ENV/bin/python" ]]; then
   printf 'Missing isolated LeRobot environment: %s\n' "$LEROBOT_ENV" >&2
   exit 1
 fi
-if [[ ! "$EPISODE_COUNT" =~ ^[0-9]+$ ]] || [[ ! "$EPISODE_LIMIT" =~ ^[0-9]+$ ]]; then
+if [[ ! "$EPISODE_COUNT" =~ ^[0-9]+$ ]] || [[ ! "$EPISODE_START" =~ ^[0-9]+$ ]] || \
+  [[ ! "$EPISODE_LIMIT" =~ ^[0-9]+$ ]]; then
   printf 'Preflight counts must be non-negative integers.\n' >&2
   exit 2
 fi
-if (( EPISODE_LIMIT < 1 || EPISODE_LIMIT > EPISODE_COUNT )); then
-  printf 'LEROBOT_PREFLIGHT_STOP_AFTER must be in [1, episode count].\n' >&2
+if (( EPISODE_START < 0 || EPISODE_START >= EPISODE_LIMIT || EPISODE_LIMIT > EPISODE_COUNT )); then
+  printf 'Preflight range must satisfy 0 <= start < stop <= episode count.\n' >&2
   exit 2
 fi
 
@@ -33,7 +35,7 @@ if plan["count"] != int(sys.argv[2]):
 PY
 
 mkdir -p "$LOG_DIR/raw"
-for (( episode_index=0; episode_index<EPISODE_LIMIT; episode_index++ )); do
+for (( episode_index=EPISODE_START; episode_index<EPISODE_LIMIT; episode_index++ )); do
   episode_name="$(printf 'episode_%03d' "$episode_index")"
   spec_path="$PLAN_DIR/$episode_name.json"
   report="$LOG_DIR/$episode_name.json"
@@ -53,4 +55,5 @@ for (( episode_index=0; episode_index<EPISODE_LIMIT; episode_index++ )); do
     "$episode_index" "$episode_seed"
 done
 
-printf 'LEROBOT_PREFLIGHT_PASS episodes=%s plan=%s\n' "$EPISODE_LIMIT" "$PLAN_DIR/plan.json"
+printf 'LEROBOT_PREFLIGHT_PASS start=%s stop=%s plan=%s\n' \
+  "$EPISODE_START" "$EPISODE_LIMIT" "$PLAN_DIR/plan.json"

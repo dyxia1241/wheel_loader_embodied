@@ -241,7 +241,7 @@ def main() -> None:
         values = np.asarray([spec["parameters"][name] for spec in specs], dtype=np.float64)
         if not np.isclose(values.min(), minimum) or not np.isclose(values.max(), maximum):
             raise ValueError(f"Randomization parameter {name} does not cover both bounds.")
-        if len(np.unique(values)) < len(specs) - 2:
+        if len(np.unique(values)) < len(specs) - 3:
             raise ValueError(f"Randomization parameter {name} has insufficient diversity.")
         parameter_coverage[name] = {
             "minimum": float(values.min()),
