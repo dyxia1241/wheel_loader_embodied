@@ -453,9 +453,11 @@ class WheelLoaderMobileScoopEnv(DirectRLEnv):
         curl = self._expert_phase == 2
         lift_phase = self._expert_phase >= 3
         motion_scale = self.cfg.expert_motion_scale
-        wheel = torch.where(approach, 1.0 * motion_scale, wheel)
-        wheel = torch.where(curl, 0.40 * motion_scale, wheel)
-        wheel = torch.where(self._expert_phase == 3, 0.10 * motion_scale, wheel)
+        # Randomize how quickly the expert changes commands while preserving
+        # the contact-safe steady wheel speeds of the validated controller.
+        wheel = torch.where(approach, 1.0, wheel)
+        wheel = torch.where(curl, 0.40, wheel)
+        wheel = torch.where(self._expert_phase == 3, 0.10, wheel)
         bucket = torch.where(curl | lift_phase, -0.40, bucket)
         boom = torch.where(lift_phase, 0.42, boom)
         desired = self._targets_to_actions(wheel, boom, bucket)

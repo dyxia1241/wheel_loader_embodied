@@ -167,10 +167,12 @@ PY
     printf 'Resource watchdog stopped episode %s: %s\n' "$episode_index" "$guard_reason" >&2
     exit 86
   fi
-  if (( sim_status != 0 )); then
-    printf 'Collection failed for episode %s with status %s. Tail of log:\n' \
+  if (( sim_status != 0 )) || [[ ! -s "$collection_report" ]] || \
+    [[ ! -s "$staging_dir/manifest.json" ]]; then
+    printf 'Collection failed for episode %s with status %s or omitted its completion artifacts. Tail of log:\n' \
       "$episode_index" "$sim_status" >&2
     tail -80 "$raw_log" >&2
+    (( sim_status == 0 )) && sim_status=1
     exit "$sim_status"
   fi
 
