@@ -43,6 +43,13 @@ class WheelLoaderMobileScoopEnvCfg(DirectRLEnvCfg):
     # Keep the first formal smoke near the validated contact geometry. Wider
     # lateral/domain randomization belongs behind a separate quality gate.
     pile_xy_jitter = (0.005, 0.0)
+    # Explicit per-process overrides used by the versioned LeRobot pilot plan.
+    # Defaults preserve the validated smoke task exactly.
+    pile_xy_offset = (0.0, 0.0)
+    pile_layer_xy_offsets = ((0.0, 0.0), (0.0, 0.0), (0.0, 0.0))
+    initial_boom_offset_rad = 0.0
+    initial_bucket_offset_rad = 0.0
+    expert_motion_scale = 1.0
 
     # The first mobile task formalizes "scoop at least part of the pile". A
     # later robustness gate can raise this to a multi-cube throughput target.

@@ -10,6 +10,8 @@ import torch
 from isaaclab.envs import DirectRLEnv
 from isaaclab.utils.math import quat_apply, quat_apply_inverse
 
+from .wheel_loader_mobile_scene_cfg import PILE_CUBE_LEVELS
+
 if TYPE_CHECKING:
     from .wheel_loader_mobile_scoop_env_cfg import WheelLoaderMobileScoopEnvCfg
 
@@ -51,6 +53,11 @@ class WheelLoaderMobileScoopEnv(DirectRLEnv):
         self.previous_actions = torch.zeros_like(self.actions)
 
         cube_count = self.cubes.num_bodies
+        if cube_count != len(PILE_CUBE_LEVELS):
+            raise ValueError("Mobile scoop randomization requires the versioned 20-cube layout.")
+        self._cube_level_ids = torch.tensor(
+            PILE_CUBE_LEVELS, dtype=torch.long, device=self.device
+        )
         self._cube_positions = torch.zeros((self.num_envs, cube_count, 3), device=self.device)
         self._cube_velocities = torch.zeros_like(self._cube_positions)
         self._cube_bucket_local = torch.zeros_like(self._cube_positions)
@@ -304,6 +311,10 @@ class WheelLoaderMobileScoopEnv(DirectRLEnv):
         root_velocity = self.loader.data.default_root_vel.torch[env_ids].clone()
         joint_pos = self.loader.data.default_joint_pos.torch[env_ids].clone()
         joint_vel = self.loader.data.default_joint_vel.torch[env_ids].clone()
+        joint_pos[:, self.boom_joint_ids[0]] += self.cfg.initial_boom_offset_rad
+        joint_pos[:, self.bucket_joint_ids[0]] += self.cfg.initial_bucket_offset_rad
+        joint_pos[:, self.boom_joint_ids[0]].clamp_(*self.cfg.boom_target_range)
+        joint_pos[:, self.bucket_joint_ids[0]].clamp_(*self.cfg.bucket_target_range)
         self.loader.write_root_pose_to_sim_index(root_pose=root_pose, env_ids=env_ids)
         self.loader.write_root_velocity_to_sim_index(
             root_velocity=root_velocity, env_ids=env_ids
@@ -316,6 +327,10 @@ class WheelLoaderMobileScoopEnv(DirectRLEnv):
         xy_jitter = 2.0 * torch.rand((len(env_ids), 2), device=self.device) - 1.0
         xy_jitter *= torch.tensor(self.cfg.pile_xy_jitter, device=self.device)
         cube_poses[..., :2] += xy_jitter.unsqueeze(1)
+        pile_offset = torch.tensor(self.cfg.pile_xy_offset, device=self.device)
+        layer_offsets = torch.tensor(self.cfg.pile_layer_xy_offsets, device=self.device)
+        cube_poses[..., :2] += pile_offset.view(1, 1, 2)
+        cube_poses[..., :2] += layer_offsets[self._cube_level_ids].unsqueeze(0)
         cube_velocities = self.cubes.data.default_body_vel.torch[env_ids].clone()
         self.cubes.write_body_pose_to_sim_index(
             body_poses=cube_poses, env_ids=env_ids
@@ -409,8 +424,9 @@ class WheelLoaderMobileScoopEnv(DirectRLEnv):
         leave_settle = (self._expert_phase == 0) & (phase_elapsed >= settle_steps)
         self._advance_expert_phase(leave_settle, 1, current_step)
         phase_elapsed = current_step - self._expert_phase_start_step
+        approach_x = self.cfg.expert_approach_x + self.cfg.pile_xy_offset[0]
         leave_approach = (self._expert_phase == 1) & (
-            (root_x >= self.cfg.expert_approach_x)
+            (root_x >= approach_x)
             | (phase_elapsed >= approach_timeout_steps)
         )
         self._advance_expert_phase(leave_approach, 2, current_step)
@@ -436,15 +452,16 @@ class WheelLoaderMobileScoopEnv(DirectRLEnv):
         approach = self._expert_phase == 1
         curl = self._expert_phase == 2
         lift_phase = self._expert_phase >= 3
-        wheel = torch.where(approach, 1.0, wheel)
-        wheel = torch.where(curl, 0.40, wheel)
-        wheel = torch.where(self._expert_phase == 3, 0.10, wheel)
+        motion_scale = self.cfg.expert_motion_scale
+        wheel = torch.where(approach, 1.0 * motion_scale, wheel)
+        wheel = torch.where(curl, 0.40 * motion_scale, wheel)
+        wheel = torch.where(self._expert_phase == 3, 0.10 * motion_scale, wheel)
         bucket = torch.where(curl | lift_phase, -0.40, bucket)
         boom = torch.where(lift_phase, 0.42, boom)
         desired = self._targets_to_actions(wheel, boom, bucket)
         delta_limits = torch.tensor(
             self.cfg.expert_action_delta_limits, device=self.device
-        )
+        ) * motion_scale
         action_delta = torch.clamp(
             desired - self._expert_actions, -delta_limits, delta_limits
         )

@@ -32,7 +32,12 @@ import torch
 PROJECT_ROOT = Path(__file__).resolve().parents[3]
 sys.path.insert(0, str(PROJECT_ROOT / "isaaclab"))
 
-from lerobot_bridge import load_staged_episode, sha256_file  # noqa: E402
+from lerobot_bridge import (  # noqa: E402
+    apply_episode_randomization,
+    load_staged_episode,
+    sha256_file,
+    validate_episode_randomization,
+)
 from wheel_loader_task import MOBILE_TASK_ID  # noqa: E402
 from wheel_loader_task.wheel_loader_mobile_scoop_env_cfg import (  # noqa: E402
     WheelLoaderMobileScoopEnvCfg,
@@ -50,6 +55,12 @@ def main() -> None:
     staging_dir = args_cli.staging_dir.resolve()
     manifest, arrays = load_staged_episode(staging_dir)
     cfg = WheelLoaderMobileScoopEnvCfg()
+    episode_spec = manifest.get("episode_randomization")
+    if episode_spec is not None:
+        validate_episode_randomization(episode_spec)
+        if int(episode_spec["seed"]) != int(manifest["seed"]):
+            raise ValueError("Randomization and staging seeds do not match.")
+        apply_episode_randomization(cfg, episode_spec)
     cfg.seed = int(manifest["seed"])
     cfg.scene.num_envs = 1
     cfg.sim.device = args_cli.device
@@ -123,6 +134,12 @@ def main() -> None:
         "staging_manifest_sha256": sha256_file(staging_dir / "manifest.json"),
         "dataset_contract_sha256": manifest["dataset_contract_sha256"],
         "seed": int(manifest["seed"]),
+        "episode_index": (
+            None if episode_spec is None else int(episode_spec["episode_index"])
+        ),
+        "randomization_sha256": (
+            None if episode_spec is None else episode_spec["sha256"]
+        ),
         "headless": requested_headless,
         "cameras_enabled": False,
         "num_envs": 1,

@@ -53,6 +53,7 @@ PILE_CUBE_POSITIONS = tuple(
     + [(7.52, y, _pile_level_z(7.52, 2)) for y in (-0.26, 0.26)]
 )
 PILE_CUBE_COUNT = len(PILE_CUBE_POSITIONS)
+PILE_CUBE_LEVELS = (0,) * 12 + (1,) * 6 + (2,) * 2
 
 GROUND_MATERIAL = sim_utils.RigidBodyMaterialCfg(
     static_friction=0.95,
@@ -203,6 +204,7 @@ __all__ = [
     "PAYLOAD_SPAWN_CFG",
     "PAYLOAD_USD_PATH",
     "PILE_CUBE_COUNT",
+    "PILE_CUBE_LEVELS",
     "PILE_CUBE_MASS_KG",
     "PILE_CUBE_POSITIONS",
     "PILE_CUBE_SIDE_M",

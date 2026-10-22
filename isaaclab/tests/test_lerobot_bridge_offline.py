@@ -16,13 +16,16 @@ PROJECT_ROOT = Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(PROJECT_ROOT / "isaaclab"))
 
 from lerobot_bridge import (  # noqa: E402
+    PILOT_V1_RANGES,
     STAGING_SCHEMA,
+    build_episode_randomization,
     build_dataset_contract,
     extract_deployable_state,
     load_staged_episode,
     sha256_file,
     sha256_tree,
     validate_dataset_contract,
+    validate_episode_randomization,
 )
 from lerobot_bridge.contract import canonical_json_sha256  # noqa: E402
 from lerobot_bridge.staging import ARRAY_SPECS  # noqa: E402
@@ -134,6 +137,42 @@ class StagingValidationTest(unittest.TestCase):
             (root / "manifest.json").write_text(json.dumps(manifest), encoding="utf-8")
             with self.assertRaisesRegex(ValueError, "strictly increasing"):
                 load_staged_episode(root)
+
+
+class EpisodeRandomizationTest(unittest.TestCase):
+    def test_round_trip_and_reproducible_digest(self) -> None:
+        parameters = {
+            name: 0.5 * (minimum + maximum)
+            for name, (minimum, maximum) in PILOT_V1_RANGES.items()
+        }
+        first = build_episode_randomization(
+            episode_index=2,
+            seed=1002,
+            split="train",
+            parameters=parameters,
+        )
+        second = build_episode_randomization(
+            episode_index=2,
+            seed=1002,
+            split="train",
+            parameters=parameters,
+        )
+        self.assertEqual(validate_episode_randomization(first), first["sha256"])
+        self.assertEqual(first, second)
+
+    def test_out_of_range_parameter_is_rejected(self) -> None:
+        parameters = {
+            name: 0.5 * (minimum + maximum)
+            for name, (minimum, maximum) in PILOT_V1_RANGES.items()
+        }
+        parameters["pile_offset_x_m"] = 0.1001
+        with self.assertRaisesRegex(ValueError, "outside"):
+            build_episode_randomization(
+                episode_index=0,
+                seed=1000,
+                split="train",
+                parameters=parameters,
+            )
 
 
 if __name__ == "__main__":

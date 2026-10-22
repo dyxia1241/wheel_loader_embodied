@@ -20,6 +20,7 @@ parser.add_argument("--output-dir", type=Path, required=True)
 parser.add_argument("--report", type=Path, required=True)
 parser.add_argument("--seed", type=int, default=42)
 parser.add_argument("--max-control-steps", type=int, default=300)
+parser.add_argument("--episode-spec", type=Path)
 parser.add_argument("--replace", action="store_true")
 AppLauncher.add_app_launcher_args(parser)
 parser.set_defaults(headless=True, device="cuda:0", enable_cameras=True)
@@ -44,11 +45,14 @@ sys.path.insert(0, str(PROJECT_ROOT / "isaaclab"))
 from lerobot_bridge import (  # noqa: E402
     STAGING_SCHEMA,
     TASK_PROMPT,
+    apply_episode_randomization,
     build_dataset_contract,
     extract_deployable_state,
+    pilot_profile_contract,
     sha256_file,
     sha256_tree,
     validate_dataset_contract,
+    validate_episode_randomization,
 )
 from lerobot_bridge.contract import canonical_json_sha256  # noqa: E402
 from wheel_loader_task import MOBILE_VISION_TASK_ID  # noqa: E402
@@ -101,7 +105,24 @@ def prepare_output(root: Path) -> Path:
     return resolved
 
 
-def build_task_contract(cfg: WheelLoaderMobileScoopVisionEnvCfg) -> dict[str, Any]:
+def load_episode_spec(path: Path | None) -> dict[str, Any] | None:
+    if path is None:
+        return None
+    value = json.loads(path.read_text(encoding="utf-8"))
+    if not isinstance(value, dict):
+        raise ValueError("Episode randomization specification must be a JSON object.")
+    validate_episode_randomization(value)
+    if int(value["seed"]) != args_cli.seed:
+        raise ValueError(
+            f"Episode specification seed {value['seed']} does not match --seed {args_cli.seed}."
+        )
+    return value
+
+
+def build_task_contract(
+    cfg: WheelLoaderMobileScoopVisionEnvCfg,
+    episode_spec: dict[str, Any] | None,
+) -> dict[str, Any]:
     contract: dict[str, Any] = {
         "schema": "wheel_loader_mobile_scoop_task_contract_v1",
         "task_id": MOBILE_VISION_TASK_ID,
@@ -139,6 +160,8 @@ def build_task_contract(cfg: WheelLoaderMobileScoopVisionEnvCfg) -> dict[str, An
         },
         "asset_digest": asset_digest(),
     }
+    if episode_spec is not None:
+        contract["randomization_profile"] = pilot_profile_contract()
     contract["sha256"] = canonical_json_sha256(contract)
     return contract
 
@@ -262,6 +285,9 @@ def main() -> None:
 
     loader_usd, payload_usd = require_preconverted_assets()
     cfg = WheelLoaderMobileScoopVisionEnvCfg()
+    episode_spec = load_episode_spec(args_cli.episode_spec)
+    if episode_spec is not None:
+        apply_episode_randomization(cfg, episode_spec)
     cfg.seed = args_cli.seed
     cfg.scene.num_envs = 1
     cfg.sim.device = args_cli.device
@@ -269,7 +295,7 @@ def main() -> None:
     control_hz = 1.0 / (cfg.sim.dt * cfg.decimation)
     camera_contract = build_policy_camera_contract(control_hz=control_hz)
     validate_policy_camera_contract(camera_contract)
-    task_contract = build_task_contract(cfg)
+    task_contract = build_task_contract(cfg, episode_spec)
     dataset_contract = build_dataset_contract(
         task_id=MOBILE_VISION_TASK_ID,
         task_contract_sha256=task_contract["sha256"],
@@ -357,6 +383,7 @@ def main() -> None:
         Path(__file__),
         PROJECT_ROOT / "isaaclab" / "lerobot_bridge" / "contract.py",
         PROJECT_ROOT / "isaaclab" / "lerobot_bridge" / "staging.py",
+        PROJECT_ROOT / "isaaclab" / "lerobot_bridge" / "randomization.py",
         PROJECT_ROOT / "isaaclab" / "wheel_loader_task" / "vision_contract.py",
         PROJECT_ROOT
         / "isaaclab"
@@ -388,6 +415,7 @@ def main() -> None:
         "task_prompt": TASK_PROMPT,
         "policy": "state_feedback_expert_v1_15hz_hold",
         "seed": args_cli.seed,
+        "episode_randomization": episode_spec,
         "headless": requested_headless,
         "cameras_enabled": requested_enable_cameras,
         "num_envs": 1,
@@ -446,6 +474,8 @@ def main() -> None:
         "manifest": str(output_dir / "manifest.json"),
         "dataset_contract_sha256": dataset_contract_sha256,
         "seed": args_cli.seed,
+        "episode_index": None if episode_spec is None else episode_spec["episode_index"],
+        "randomization_sha256": None if episode_spec is None else episode_spec["sha256"],
         "samples": len(samples),
         "control_steps": completed_steps,
         "success": True,
