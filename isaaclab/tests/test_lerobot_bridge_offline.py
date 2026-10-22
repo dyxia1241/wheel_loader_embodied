@@ -26,6 +26,7 @@ from lerobot_bridge import (  # noqa: E402
     sha256_tree,
     validate_dataset_contract,
     validate_episode_randomization,
+    validate_episode_video_index,
 )
 from lerobot_bridge.contract import canonical_json_sha256  # noqa: E402
 from lerobot_bridge.staging import ARRAY_SPECS  # noqa: E402
@@ -173,6 +174,49 @@ class EpisodeRandomizationTest(unittest.TestCase):
                 split="train",
                 parameters=parameters,
             )
+
+
+class LeRobotVideoIndexTest(unittest.TestCase):
+    def test_multiple_episodes_can_share_one_video_shard(self) -> None:
+        counts = [124, 123, 120]
+        records = []
+        offset = 0
+        for episode_index, count in enumerate(counts):
+            records.append(
+                {
+                    "episode_index": episode_index,
+                    "length": count,
+                    "dataset_from_index": offset,
+                    "dataset_to_index": offset + count,
+                    "videos/camera/chunk_index": 0,
+                    "videos/camera/file_index": 0,
+                    "videos/camera/from_timestamp": offset / 15,
+                    "videos/camera/to_timestamp": (offset + count) / 15,
+                }
+            )
+            offset += count
+        self.assertEqual(
+            validate_episode_video_index(
+                records, counts, fps=15, video_key="camera"
+            ),
+            {(0, 0): sum(counts)},
+        )
+
+    def test_video_segment_gap_is_rejected(self) -> None:
+        records = [
+            {
+                "episode_index": 0,
+                "length": 2,
+                "dataset_from_index": 0,
+                "dataset_to_index": 2,
+                "videos/camera/chunk_index": 0,
+                "videos/camera/file_index": 0,
+                "videos/camera/from_timestamp": 0.1,
+                "videos/camera/to_timestamp": 2 / 15,
+            }
+        ]
+        with self.assertRaisesRegex(ValueError, "start timestamp"):
+            validate_episode_video_index(records, [2], fps=15, video_key="camera")
 
 
 if __name__ == "__main__":

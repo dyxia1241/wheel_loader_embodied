@@ -22,6 +22,7 @@ from .randomization import (
     validate_episode_randomization,
 )
 from .plan import PLAN_SCHEMA, load_episode_plan
+from .video_index import validate_episode_video_index
 
 __all__ = [
     "ACTION_NAMES",
@@ -45,4 +46,5 @@ __all__ = [
     "sha256_tree",
     "validate_dataset_contract",
     "validate_episode_randomization",
+    "validate_episode_video_index",
 ]

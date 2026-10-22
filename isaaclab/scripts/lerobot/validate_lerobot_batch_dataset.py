@@ -29,6 +29,7 @@ from lerobot_bridge import (  # noqa: E402
     load_staged_episode,
     sha256_file,
     sha256_tree,
+    validate_episode_video_index,
 )
 from lerobot_bridge.contract import (  # noqa: E402
     CONVERSION_REPORT_SCHEMA,
@@ -214,14 +215,36 @@ def main() -> None:
         ):
             raise ValueError("LeRobot could not decode a boundary policy-camera frame.")
 
-    video_files = sorted(dataset_dir.glob("videos/**/*.mp4"))
-    if len(video_files) != len(manifests):
-        raise ValueError(
-            f"Expected {len(manifests)} MP4 videos, found {len(video_files)}."
+    episode_records = [
+        dataset.meta.episodes[index] for index in range(len(manifests))
+    ]
+    expected_frames_by_file = validate_episode_video_index(
+        episode_records,
+        sample_counts,
+        fps=DATASET_FPS,
+        video_key=IMAGE_KEY,
+    )
+    referenced_videos: dict[tuple[int, int], Path] = {}
+    for index, record in enumerate(episode_records):
+        file_key = (
+            int(record[f"videos/{IMAGE_KEY}/chunk_index"]),
+            int(record[f"videos/{IMAGE_KEY}/file_index"]),
         )
+        video_path = (
+            dataset_dir / dataset.meta.get_video_file_path(index, IMAGE_KEY)
+        ).resolve()
+        if not video_path.is_relative_to(dataset_dir):
+            raise ValueError("LeRobot video metadata points outside the dataset directory.")
+        previous = referenced_videos.setdefault(file_key, video_path)
+        if previous != video_path:
+            raise ValueError("One LeRobot video shard key resolves to multiple paths.")
+
+    video_files = sorted(dataset_dir.glob("videos/**/*.mp4"))
+    if set(video_files) != set(referenced_videos.values()):
+        raise ValueError("MP4 files do not exactly match the LeRobot episode video index.")
     decoded_total = 0
-    decoded_per_video: list[int] = []
-    for video_path, expected_count in zip(video_files, sample_counts, strict=True):
+    for file_key, video_path in sorted(referenced_videos.items()):
+        expected_count = expected_frames_by_file[file_key]
         decoded = 0
         decoded_shape: tuple[int, int, int] | None = None
         with av.open(str(video_path)) as container:
@@ -233,7 +256,6 @@ def main() -> None:
                 decoded += 1
         if decoded != expected_count or decoded_shape != (240, 320, 3):
             raise ValueError(f"{video_path.name} frame count or shape is inconsistent.")
-        decoded_per_video.append(decoded)
         decoded_total += decoded
 
     parameter_coverage: dict[str, dict[str, float | int]] = {}
@@ -280,6 +302,7 @@ def main() -> None:
         "frames_per_episode_max": max(sample_counts),
         "fps": DATASET_FPS,
         "video_files": len(video_files),
+        "video_episode_segments": len(episode_records),
         "video_frames_decoded": decoded_total,
         "max_numeric_roundtrip_error": max_numeric_error,
         "deployable_state_dim": len(contract["features"]["observation.state"]["names"]),
