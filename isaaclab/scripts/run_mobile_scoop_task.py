@@ -18,6 +18,7 @@ parser.add_argument("--seeds", nargs="+", type=int, default=[42])
 parser.add_argument("--max-steps", type=int, default=360)
 parser.add_argument("--report", type=Path, required=True)
 parser.add_argument("--episode-spec", type=Path)
+parser.add_argument("--expert-hold-steps", type=int, default=1)
 parser.add_argument("--allow-failures", action="store_true")
 AppLauncher.add_app_launcher_args(parser)
 parser.set_defaults(headless=True, device="cuda:0", enable_cameras=False)
@@ -65,6 +66,8 @@ def main() -> None:
         )
     if not 1 <= args_cli.max_steps <= 360:
         raise ValueError("--max-steps must be between 1 and 360")
+    if args_cli.expert_hold_steps not in (1, 2):
+        raise ValueError("--expert-hold-steps must be 1 or 2.")
 
     episode_spec = None
     if args_cli.episode_spec is not None:
@@ -103,10 +106,13 @@ def main() -> None:
             final_metrics: dict[str, torch.Tensor] = {}
             termination_reason = "runner_limit"
             steps = 0
+            held_action: torch.Tensor | None = None
 
             with torch.inference_mode():
                 for steps in range(1, args_cli.max_steps + 1):
-                    action = task.state_feedback_expert_action()
+                    if held_action is None or (steps - 1) % args_cli.expert_hold_steps == 0:
+                        held_action = task.state_feedback_expert_action()
+                    action = held_action
                     if previous_action is not None:
                         max_action_delta = max(
                             max_action_delta,
@@ -184,6 +190,7 @@ def main() -> None:
         "status": "passed" if all_succeeded else "failed",
         "task_id": MOBILE_TASK_ID,
         "policy": "state_feedback_expert_v1",
+        "expert_action_hold_steps": args_cli.expert_hold_steps,
         "headless": bool(args_cli.headless),
         "cameras_enabled": False,
         "device": args_cli.device,

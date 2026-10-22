@@ -86,16 +86,18 @@ def stratified_parameters(count: int, plan_seed: int) -> list[dict[str, float]]:
     return result
 
 
-def replacement_parameters(count: int, replacement_seed: int) -> list[dict[str, float]]:
+def replacement_parameters(
+    indices: list[int], replacement_seed: int
+) -> list[dict[str, float]]:
     """Draw deterministic replacement candidates across the full approved box."""
-    rng = random.Random(replacement_seed)
-    return [
-        {
+    result = []
+    for index in indices:
+        rng = random.Random(replacement_seed * 10_000 + index)
+        result.append({
             name: minimum + rng.random() * (maximum - minimum)
             for name, (minimum, maximum) in PILOT_V1_RANGES.items()
-        }
-        for _ in range(count)
-    ]
+        })
+    return result
 
 
 def split_for_index(index: int, count: int) -> str:
@@ -133,7 +135,7 @@ def main() -> None:
     for index in range(min(5, args.count)):
         samples[index] = canary_parameters(index)
     rejected_records: list[dict[str, Any]] = []
-    replacements = replacement_parameters(len(rejected_indices), args.replacement_seed)
+    replacements = replacement_parameters(rejected_indices, args.replacement_seed)
     for index, replacement in zip(rejected_indices, replacements, strict=True):
         original = build_episode_randomization(
             episode_index=index,
