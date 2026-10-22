@@ -12,7 +12,10 @@ RANDOMIZATION_SPEC_SCHEMA = "wheel_loader_episode_randomization_v1"
 RANDOMIZATION_PROFILE_SCHEMA = "wheel_loader_randomization_profile_v1"
 
 PILOT_V1_RANGES: dict[str, tuple[float, float]] = {
-    "pile_offset_x_m": (-0.10, 0.10),
+    # The validated scripted expert can move the pile toward the loader. A
+    # positive offset lets this particular loose pile settle into a blocking
+    # wall before contact, so it is excluded from the successful-only pilot.
+    "pile_offset_x_m": (-0.10, 0.0),
     "pile_offset_y_m": (-0.05, 0.05),
     "layer_0_y_offset_m": (-0.01, 0.01),
     "layer_1_y_offset_m": (-0.01, 0.01),

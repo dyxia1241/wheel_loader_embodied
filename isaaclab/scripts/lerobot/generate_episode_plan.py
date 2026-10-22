@@ -53,7 +53,10 @@ def canary_parameters(index: int) -> dict[str, float]:
     """Return five fixed probes: nominal, both corners, and two mixed corners."""
     names = tuple(PILOT_V1_RANGES)
     if index == 0:
-        fractions = [0.5] * len(names)
+        return {
+            name: 1.0 if name.endswith("_scale") else 0.0
+            for name in names
+        }
     elif index == 1:
         fractions = [0.0] * len(names)
     elif index == 2:

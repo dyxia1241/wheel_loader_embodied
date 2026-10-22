@@ -17,6 +17,7 @@ parser = argparse.ArgumentParser(description=__doc__)
 parser.add_argument("--seeds", nargs="+", type=int, default=[42])
 parser.add_argument("--max-steps", type=int, default=360)
 parser.add_argument("--report", type=Path, required=True)
+parser.add_argument("--episode-spec", type=Path)
 parser.add_argument("--allow-failures", action="store_true")
 AppLauncher.add_app_launcher_args(parser)
 parser.set_defaults(headless=True, device="cuda:0", enable_cameras=False)
@@ -34,6 +35,10 @@ import torch
 PROJECT_ROOT = Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(PROJECT_ROOT / "isaaclab"))
 
+from lerobot_bridge import (  # noqa: E402
+    apply_episode_randomization,
+    validate_episode_randomization,
+)
 from wheel_loader_task import MOBILE_TASK_ID  # noqa: E402
 from wheel_loader_task.mobile_asset_paths import (  # noqa: E402
     asset_digest,
@@ -61,7 +66,16 @@ def main() -> None:
     if not 1 <= args_cli.max_steps <= 360:
         raise ValueError("--max-steps must be between 1 and 360")
 
+    episode_spec = None
+    if args_cli.episode_spec is not None:
+        episode_spec = json.loads(args_cli.episode_spec.read_text(encoding="utf-8"))
+        validate_episode_randomization(episode_spec)
+        if episode_spec["seed"] != args_cli.seeds[0]:
+            raise ValueError("Episode specification seed does not match --seeds.")
     cfg = WheelLoaderMobileScoopEnvCfg()
+    if episode_spec is not None:
+        apply_episode_randomization(cfg, episode_spec)
+    cfg.seed = args_cli.seeds[0]
     cfg.scene.num_envs = 1
     cfg.sim.device = args_cli.device
     env = gym.make(MOBILE_TASK_ID, cfg=cfg)
@@ -175,6 +189,12 @@ def main() -> None:
         "device": args_cli.device,
         "num_envs": 1,
         "seeds": args_cli.seeds,
+        "episode_index": (
+            None if episode_spec is None else episode_spec["episode_index"]
+        ),
+        "randomization_sha256": (
+            None if episode_spec is None else episode_spec["sha256"]
+        ),
         "reset_seed_method": "python_numpy_torch_before_reset",
         "episodes": len(episode_results),
         "successes": successes,
