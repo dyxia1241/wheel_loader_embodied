@@ -38,7 +38,7 @@ PROJECT_ROOT = Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(PROJECT_ROOT / "isaaclab"))
 
 from wheel_loader_task.wheel_loader_mobile_scene_cfg import (  # noqa: E402
-    MOBILE_USD_DIR,
+    MOBILE_USD_PATH,
     MobileCubeScoopSceneCfg,
     PILE_CUBE_COUNT,
     PILE_CUBE_MASS_KG,
@@ -195,7 +195,7 @@ def main() -> None:
         "settled_cube_bounds": settled_bounds,
         "settle_steps": args_cli.settle_steps,
         "resolution": [args_cli.width, args_cli.height],
-        "mobile_usd_dir": str(MOBILE_USD_DIR),
+        "mobile_usd_path": str(MOBILE_USD_PATH),
         "image": str(args_cli.output.resolve()),
         "image_bytes": args_cli.output.stat().st_size,
         "image_sha256": sha256_file(args_cli.output),
