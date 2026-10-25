@@ -156,3 +156,40 @@ not actor inputs. The entries preserve the task's existing normalization: linear
 angular velocity `/3`, wheel velocity `/12`, normalized joint positions, joint-velocity divisors
 `[1.0, 0.3, 0.4]`, and bounded previous actions. The state-feedback expert may still use simulator
 truth as a demonstration teacher.
+
+## Gravity-feed V2 task
+
+Gym IDs:
+
+- `Isaac-WheelLoader-Gravity-Feed-Scoop-Direct-v0`
+- `Isaac-WheelLoader-Gravity-Feed-Scoop-RGB-Direct-v0`
+
+V2 is independent of the original flat-pile task and does not change the existing 30-episode
+dataset. Twenty 0.5 m cubes start on a 10.5-degree, low-friction rear ramp. They settle into a
+shallow front pickup pocket bounded by side curbs and a bucket-safe 2 cm retention lip. Removing
+the front row causes the rear rows to advance under gravity.
+
+The robot interface remains 3-D: wheel velocity, boom target, and bucket target. The state task
+keeps the 155-D diagnostic observation for backward compatibility. The RGB actor receives one
+loader-mounted 320x240 camera at 15 Hz plus 19-D robot-only proprioception. Object coordinates,
+absolute base position, episode progress, and previous actions are excluded from the actor input;
+no depth, segmentation, or second camera is active.
+
+The V2 privileged expert executes `feed_settle -> approach -> curl -> load_check`. If fewer than
+two cubes are retained, it executes one `reverse_reset -> retry_approach -> retry_curl` branch,
+then lifts. Success requires at least two retained cube centers above 1.50 m for 0.40 s. Reported
+metrics add pickup/feed-zone occupancy, unique cubes flowed into the pocket, spill count, jam
+duration, and expert retry count.
+
+Run the bounded validation sequence from the repository root:
+
+```bash
+./isaaclab/run_gravity_feed_scene.sh
+./isaaclab/run_gravity_feed_task.sh
+./isaaclab/run_gravity_feed_vision_smoke.sh
+```
+
+The scene validation settles the payload, temporarily removes four front cubes, and requires at
+least two replacements. The task smoke runs one headless expert episode. The vision smoke uses one
+environment and one camera and saves two policy-view previews. All three launchers preflight free
+VRAM and RAM and terminate above 18 GiB total GPU use or below 4 GiB available system RAM.

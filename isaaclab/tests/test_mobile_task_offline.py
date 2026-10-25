@@ -33,6 +33,25 @@ assert vision_contract_spec is not None and vision_contract_spec.loader is not N
 vision_contract = importlib.util.module_from_spec(vision_contract_spec)
 vision_contract_spec.loader.exec_module(vision_contract)
 
+gravity_layout_spec = importlib.util.spec_from_file_location(
+    "gravity_feed_layout",
+    PROJECT_ROOT / "isaaclab" / "wheel_loader_task" / "gravity_feed_layout.py",
+)
+assert gravity_layout_spec is not None and gravity_layout_spec.loader is not None
+gravity_feed_layout = importlib.util.module_from_spec(gravity_layout_spec)
+gravity_layout_spec.loader.exec_module(gravity_feed_layout)
+
+gravity_camera_spec = importlib.util.spec_from_file_location(
+    "gravity_feed_vision_contract",
+    PROJECT_ROOT
+    / "isaaclab"
+    / "wheel_loader_task"
+    / "gravity_feed_vision_contract.py",
+)
+assert gravity_camera_spec is not None and gravity_camera_spec.loader is not None
+gravity_feed_vision_contract = importlib.util.module_from_spec(gravity_camera_spec)
+gravity_camera_spec.loader.exec_module(gravity_feed_vision_contract)
+
 
 class MobileAssetPathsTest(unittest.TestCase):
     def test_content_hash_changes_with_source_and_paths_are_canonical(self) -> None:
@@ -93,6 +112,70 @@ class MobileVisionContractTest(unittest.TestCase):
         contract["timing"]["camera_hz"] = 30.0
         with self.assertRaisesRegex(ValueError, "SHA-256"):
             vision_contract.validate_policy_camera_contract(contract)
+
+
+class GravityFeedLayoutTest(unittest.TestCase):
+    def test_ramp_descends_into_contiguous_pickup_pocket(self) -> None:
+        gravity_feed_layout.validate_layout()
+        ramp_front_x = (
+            gravity_feed_layout.FEED_RAMP_CENTER[0]
+            - 0.5 * gravity_feed_layout.FEED_RAMP_SIZE[0]
+        )
+        ramp_rear_x = (
+            gravity_feed_layout.FEED_RAMP_CENTER[0]
+            + 0.5 * gravity_feed_layout.FEED_RAMP_SIZE[0]
+        )
+        floor_rear_x = (
+            gravity_feed_layout.PICKUP_FLOOR_CENTER[0]
+            + 0.5 * gravity_feed_layout.PICKUP_FLOOR_SIZE[0]
+        )
+        self.assertAlmostEqual(ramp_front_x, floor_rear_x, places=2)
+        self.assertGreater(
+            gravity_feed_layout.ramp_top_z(ramp_rear_x)
+            - gravity_feed_layout.ramp_top_z(ramp_front_x),
+            0.50,
+        )
+
+    def test_payload_grid_is_bounded_and_versioned(self) -> None:
+        positions = gravity_feed_layout.GRAVITY_FEED_CUBE_POSITIONS
+        self.assertEqual(len(positions), gravity_feed_layout.CUBE_COUNT)
+        self.assertEqual(len(set(positions)), len(positions))
+        self.assertTrue(
+            all(
+                gravity_feed_layout.FEED_ZONE_X_RANGE[0]
+                <= position[0]
+                <= gravity_feed_layout.FEED_ZONE_X_RANGE[1]
+                and abs(position[1]) <= gravity_feed_layout.CHANNEL_ABS_Y_MAX
+                for position in positions
+            )
+        )
+
+
+class GravityFeedVisionContractTest(unittest.TestCase):
+    def test_v2_camera_is_single_rgb_stream_and_hashed(self) -> None:
+        contract = gravity_feed_vision_contract.build_gravity_feed_camera_contract(
+            control_hz=30.0
+        )
+        digest = gravity_feed_vision_contract.validate_gravity_feed_camera_contract(
+            contract
+        )
+        self.assertEqual(digest, contract["sha256"])
+        self.assertEqual(contract["observation"]["rgb_shape_nhwc"], [240, 320, 3])
+        self.assertEqual(contract["observation"]["state_shape"], [19])
+        self.assertEqual(
+            contract["observation"]["state_semantics"],
+            "proprioception_without_previous_action",
+        )
+        self.assertEqual(
+            contract["resource_profile"],
+            {
+                "headless_default": True,
+                "num_envs": 1,
+                "camera_count": 1,
+                "depth_enabled": False,
+                "segmentation_enabled": False,
+            },
+        )
 
 
 def seed_report(seed: int, success: bool = True) -> dict:

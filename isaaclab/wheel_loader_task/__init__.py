@@ -6,6 +6,8 @@ import gymnasium as gym
 TASK_ID = "Isaac-WheelLoader-Fixed-Scoop-Direct-v0"
 MOBILE_TASK_ID = "Isaac-WheelLoader-Mobile-Scoop-Direct-v0"
 MOBILE_VISION_TASK_ID = "Isaac-WheelLoader-Mobile-Scoop-RGB-Direct-v0"
+GRAVITY_FEED_TASK_ID = "Isaac-WheelLoader-Gravity-Feed-Scoop-Direct-v0"
+GRAVITY_FEED_VISION_TASK_ID = "Isaac-WheelLoader-Gravity-Feed-Scoop-RGB-Direct-v0"
 
 
 gym.register(
@@ -15,6 +17,35 @@ gym.register(
     kwargs={
         "env_cfg_entry_point": (
             f"{__name__}.wheel_loader_scoop_env_cfg:WheelLoaderScoopEnvCfg"
+        ),
+    },
+)
+
+gym.register(
+    id=GRAVITY_FEED_TASK_ID,
+    entry_point=(
+        f"{__name__}.wheel_loader_gravity_feed_env:WheelLoaderGravityFeedEnv"
+    ),
+    disable_env_checker=True,
+    kwargs={
+        "env_cfg_entry_point": (
+            f"{__name__}.wheel_loader_gravity_feed_env_cfg:"
+            "WheelLoaderGravityFeedEnvCfg"
+        ),
+    },
+)
+
+gym.register(
+    id=GRAVITY_FEED_VISION_TASK_ID,
+    entry_point=(
+        f"{__name__}.wheel_loader_gravity_feed_vision_env:"
+        "WheelLoaderGravityFeedVisionEnv"
+    ),
+    disable_env_checker=True,
+    kwargs={
+        "env_cfg_entry_point": (
+            f"{__name__}.wheel_loader_gravity_feed_vision_env_cfg:"
+            "WheelLoaderGravityFeedVisionEnvCfg"
         ),
     },
 )
@@ -50,6 +81,8 @@ from .wheel_loader_scoop_env import WheelLoaderScoopEnv  # noqa: E402, F401
 from .wheel_loader_scoop_env_cfg import WheelLoaderScoopEnvCfg  # noqa: E402, F401
 
 __all__ = [
+    "GRAVITY_FEED_TASK_ID",
+    "GRAVITY_FEED_VISION_TASK_ID",
     "MOBILE_TASK_ID",
     "MOBILE_VISION_TASK_ID",
     "TASK_ID",

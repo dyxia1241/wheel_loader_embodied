@@ -130,6 +130,14 @@ matrix, and world pose in `extras["sensor_metadata"]["policy_camera"]`. Depth an
 off. The source-controlled camera contract is in
 `isaaclab/wheel_loader_task/vision_contract.py`.
 
+The independent V2 IDs `Isaac-WheelLoader-Gravity-Feed-Scoop-Direct-v0` and
+`Isaac-WheelLoader-Gravity-Feed-Scoop-RGB-Direct-v0` replace the flat pile with a 10.5-degree
+gravity feeder and shallow pickup pocket. Their expert checks feed availability and bucket load,
+then performs one reverse-and-retry branch when the first scoop is empty. The state task retains
+the 155-D diagnostic interface; the RGB actor receives only one 320x240 image plus 19-D robot
+proprioception, with object truth and previous actions excluded. Resource-guarded scene, task,
+vision, and video launchers use one environment and at most one camera.
+
 The resource-safe mobile evaluator launches seeds 42, 43, and 44 as isolated sequential processes
 because repeated in-process reset currently closes this Isaac runtime. Each process still uses one
 environment, no cameras, and the same GPU/RAM watchdog. The validated smoke passed 3/3 episodes in
