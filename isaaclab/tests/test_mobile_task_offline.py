@@ -41,6 +41,14 @@ assert gravity_layout_spec is not None and gravity_layout_spec.loader is not Non
 gravity_feed_layout = importlib.util.module_from_spec(gravity_layout_spec)
 gravity_layout_spec.loader.exec_module(gravity_feed_layout)
 
+dump_layout_spec = importlib.util.spec_from_file_location(
+    "dump_zone_layout",
+    PROJECT_ROOT / "isaaclab" / "wheel_loader_task" / "dump_zone_layout.py",
+)
+assert dump_layout_spec is not None and dump_layout_spec.loader is not None
+dump_zone_layout = importlib.util.module_from_spec(dump_layout_spec)
+dump_layout_spec.loader.exec_module(dump_zone_layout)
+
 gravity_camera_spec = importlib.util.spec_from_file_location(
     "gravity_feed_vision_contract",
     PROJECT_ROOT
@@ -148,6 +156,25 @@ class GravityFeedLayoutTest(unittest.TestCase):
                 and abs(position[1]) <= gravity_feed_layout.CHANNEL_ABS_Y_MAX
                 for position in positions
             )
+        )
+
+
+class DumpZoneLayoutTest(unittest.TestCase):
+    def test_destination_is_visible_bounded_and_separate_from_source(self) -> None:
+        dump_zone_layout.validate_dump_zone()
+        pad_min_x = (
+            dump_zone_layout.DUMP_PAD_CENTER[0]
+            - 0.5 * dump_zone_layout.DUMP_PAD_SIZE[0]
+        )
+        pad_max_x = (
+            dump_zone_layout.DUMP_PAD_CENTER[0]
+            + 0.5 * dump_zone_layout.DUMP_PAD_SIZE[0]
+        )
+        self.assertAlmostEqual(pad_min_x, dump_zone_layout.DUMP_ZONE_X_RANGE[0])
+        self.assertAlmostEqual(pad_max_x, dump_zone_layout.DUMP_ZONE_X_RANGE[1])
+        self.assertLess(
+            dump_zone_layout.DUMP_ZONE_X_RANGE[1],
+            gravity_feed_layout.PICKUP_ZONE_X_RANGE[0],
         )
 
 

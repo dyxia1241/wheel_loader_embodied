@@ -138,6 +138,18 @@ the 155-D diagnostic interface; the RGB actor receives only one 320x240 image pl
 proprioception, with object truth and previous actions excluded. Resource-guarded scene, task,
 vision, and video launchers use one environment and at most one camera.
 
+The minimal V3 ID `Isaac-WheelLoader-Gravity-Feed-Dump-Direct-v0` adds an explicit
+material destination without adding route planning. After the validated V2 scoop and lift, the
+loader reverses in a straight line and unloads onto a flush blue receiving pad behind the loading
+bay. Steering stays locked, the action remains 3-D, and success requires at least two cubes to be
+stationary inside the destination for 0.60 seconds. Run its single-environment, camera-free smoke
+with `isaaclab/run_gravity_feed_dump_task.sh`.
+
+The validated seed-42 V3 smoke completed the full cycle in 721 control steps (24.03 simulated
+seconds): three cubes were lifted, two were delivered and held in the receiving zone, and one
+off-target cube was reported as spill. The run remained camera-free and peaked at 3806 MiB total
+GPU memory.
+
 The resource-safe mobile evaluator launches seeds 42, 43, and 44 as isolated sequential processes
 because repeated in-process reset currently closes this Isaac runtime. Each process still uses one
 environment, no cameras, and the same GPU/RAM watchdog. The validated smoke passed 3/3 episodes in
