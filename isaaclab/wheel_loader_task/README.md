@@ -193,3 +193,29 @@ The scene validation settles the payload, temporarily removes four front cubes, 
 least two replacements. The task smoke runs one headless expert episode. The vision smoke uses one
 environment and one camera and saves two policy-view previews. All three launchers preflight free
 VRAM and RAM and terminate above 18 GiB total GPU use or below 4 GiB available system RAM.
+
+## Fixed-hopper V4 task
+
+Gym ID: `Isaac-WheelLoader-Gravity-Feed-Hopper-Direct-v0`
+
+V4 keeps the V2 gravity feeder and adds a separate fixed receiving hopper. The loader acquires and
+lifts material, reverses clear with left articulation, executes a forward right-hand V turn, and
+dumps over the hopper wall. The 4-D action is `[wheel velocity, articulation steering, boom
+position, bucket position]`; the diagnostic state is 156-D because it retains the prior action.
+
+The 5.0 x 3.4 m hopper has a colliding floor and four 0.9 m walls. Yellow ground lines mark the
+standoff corridor. Success requires at least two released cubes inside the hopper and below its wall
+top, moving no faster than 0.24 m/s, for 0.60 s. A task-level proxy around both chassis halves and
+all four wheels enforces 0.30 m minimum clearance independently of the physical contacts. Any proxy
+violation terminates the episode.
+
+Run the one-environment headless smoke and presentation render from the repository root:
+
+```bash
+./isaaclab/run_hopper_task.sh
+./isaaclab/run_hopper_render.sh
+```
+
+Both launchers are single-process and guarded at 18 GiB total GPU use. Seed 42 succeeds in 1159
+control steps, delivers two cubes after three enter the receiver, reports no spill, and maintains
+2.30 m minimum chassis/wheel clearance. No collection or training is started by either command.

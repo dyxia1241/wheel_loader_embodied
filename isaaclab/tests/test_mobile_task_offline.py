@@ -49,6 +49,14 @@ assert dump_layout_spec is not None and dump_layout_spec.loader is not None
 dump_zone_layout = importlib.util.module_from_spec(dump_layout_spec)
 dump_layout_spec.loader.exec_module(dump_zone_layout)
 
+hopper_layout_spec = importlib.util.spec_from_file_location(
+    "hopper_layout",
+    PROJECT_ROOT / "isaaclab" / "wheel_loader_task" / "hopper_layout.py",
+)
+assert hopper_layout_spec is not None and hopper_layout_spec.loader is not None
+hopper_layout = importlib.util.module_from_spec(hopper_layout_spec)
+hopper_layout_spec.loader.exec_module(hopper_layout)
+
 gravity_camera_spec = importlib.util.spec_from_file_location(
     "gravity_feed_vision_contract",
     PROJECT_ROOT
@@ -175,6 +183,28 @@ class DumpZoneLayoutTest(unittest.TestCase):
         self.assertLess(
             dump_zone_layout.DUMP_ZONE_X_RANGE[1],
             gravity_feed_layout.PICKUP_ZONE_X_RANGE[0],
+        )
+
+
+class HopperLayoutTest(unittest.TestCase):
+    def test_hopper_is_collocated_with_its_interior_and_separated_from_feeder(self) -> None:
+        hopper_layout.validate_hopper_layout()
+        self.assertLess(
+            hopper_layout.HOPPER_OUTER_Y_RANGE[1],
+            -gravity_feed_layout.CHANNEL_ABS_Y_MAX - 5.0,
+        )
+        self.assertLess(
+            hopper_layout.HOPPER_OUTER_X_RANGE[0],
+            hopper_layout.HOPPER_CENTER_XY[0],
+        )
+        self.assertGreater(
+            hopper_layout.HOPPER_OUTER_X_RANGE[1],
+            hopper_layout.HOPPER_CENTER_XY[0],
+        )
+        self.assertAlmostEqual(
+            hopper_layout.HOPPER_STOP_LINE_Y
+            - hopper_layout.HOPPER_OUTER_Y_RANGE[1],
+            hopper_layout.HOPPER_MARKER_LENGTH_Y,
         )
 
 

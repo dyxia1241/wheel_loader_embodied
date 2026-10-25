@@ -9,7 +9,19 @@ MOBILE_VISION_TASK_ID = "Isaac-WheelLoader-Mobile-Scoop-RGB-Direct-v0"
 GRAVITY_FEED_TASK_ID = "Isaac-WheelLoader-Gravity-Feed-Scoop-Direct-v0"
 GRAVITY_FEED_VISION_TASK_ID = "Isaac-WheelLoader-Gravity-Feed-Scoop-RGB-Direct-v0"
 GRAVITY_FEED_DUMP_TASK_ID = "Isaac-WheelLoader-Gravity-Feed-Dump-Direct-v0"
+HOPPER_TASK_ID = "Isaac-WheelLoader-Gravity-Feed-Hopper-Direct-v0"
 
+
+gym.register(
+    id=HOPPER_TASK_ID,
+    entry_point=f"{__name__}.wheel_loader_hopper_env:WheelLoaderHopperEnv",
+    disable_env_checker=True,
+    kwargs={
+        "env_cfg_entry_point": (
+            f"{__name__}.wheel_loader_hopper_env_cfg:WheelLoaderHopperEnvCfg"
+        ),
+    },
+)
 
 gym.register(
     id=GRAVITY_FEED_DUMP_TASK_ID,
@@ -100,6 +112,7 @@ __all__ = [
     "GRAVITY_FEED_DUMP_TASK_ID",
     "GRAVITY_FEED_TASK_ID",
     "GRAVITY_FEED_VISION_TASK_ID",
+    "HOPPER_TASK_ID",
     "MOBILE_TASK_ID",
     "MOBILE_VISION_TASK_ID",
     "TASK_ID",

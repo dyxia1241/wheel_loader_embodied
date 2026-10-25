@@ -151,6 +151,21 @@ seconds): three cubes were lifted, two were delivered and held in the receiving 
 off-target cube was reported as spill. The run remained camera-free and peaked at 3806 MiB total
 GPU memory.
 
+The V4 ID `Isaac-WheelLoader-Gravity-Feed-Hopper-Direct-v0` replaces the flush pad with a fixed,
+colliding 5.0 x 3.4 m low-sided receiving hopper in a separate yard lane. The action expands to
+four values—wheel velocity, articulation steering, boom position, and bucket position—and the
+baseline executes a bounded reverse-left/forward-right V turn before unloading. Hopper walls and
+floor participate in physics; a separate chassis/wheel safety envelope terminates the episode if
+clearance falls below 0.30 m. Success requires two released cubes below the wall top to remain
+inside the hopper at low speed for 0.60 s. Run the camera-free smoke with
+`isaaclab/run_hopper_task.sh` and generate the
+single-camera presentation image with `isaaclab/run_hopper_render.sh`.
+
+The validated seed-42 V4 smoke succeeded in 1159 control steps (38.63 simulated seconds): three
+cubes reached the hopper volume, two satisfied the stable-delivery criterion, no spill occurred,
+and minimum chassis-to-hopper clearance was 2.30 m. The camera-free run peaked at 3700 MiB total
+GPU use; the 1280x720 headless render peaked at 5619 MiB, both below the 18 GiB watchdog.
+
 The resource-safe mobile evaluator launches seeds 42, 43, and 44 as isolated sequential processes
 because repeated in-process reset currently closes this Isaac runtime. Each process still uses one
 environment, no cameras, and the same GPU/RAM watchdog. The validated smoke passed 3/3 episodes in
