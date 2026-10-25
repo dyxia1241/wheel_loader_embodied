@@ -143,7 +143,8 @@ material destination without adding route planning. After the validated V2 scoop
 loader reverses in a straight line and unloads onto a flush blue receiving pad behind the loading
 bay. Steering stays locked, the action remains 3-D, and success requires at least two cubes to be
 stationary inside the destination for 0.60 seconds. Run its single-environment, camera-free smoke
-with `isaaclab/run_gravity_feed_dump_task.sh`.
+with `isaaclab/run_gravity_feed_dump_task.sh`. Render the completed delivery state with the
+single-camera headless launcher `isaaclab/run_gravity_feed_dump_render.sh`.
 
 The validated seed-42 V3 smoke completed the full cycle in 721 control steps (24.03 simulated
 seconds): three cubes were lifted, two were delivered and held in the receiving zone, and one
