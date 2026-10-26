@@ -24,7 +24,7 @@ from .hopper_contract import (
     validate_hopper_dataset_contract,
 )
 from .hopper_randomization import (
-    hopper_canary_profile_contract,
+    hopper_profile_contract,
     validate_hopper_episode_randomization,
 )
 from .staging import load_json, sha256_file, sha256_tree
@@ -84,7 +84,7 @@ def load_hopper_staged_episode(
         if (
             int(manifest.get("seed", -1)) != episode_spec["seed"]
             or task_contract.get("randomization_profile")
-            != hopper_canary_profile_contract()
+            != hopper_profile_contract(episode_spec["profile"])
         ):
             raise ValueError("Hopper staging randomization binding is inconsistent.")
     if not arrays_path.is_file() or not frames_dir.is_dir():

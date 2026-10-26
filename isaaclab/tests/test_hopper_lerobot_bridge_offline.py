@@ -33,6 +33,7 @@ from lerobot_bridge import (  # noqa: E402
     extract_hopper_deployable_state,
     hopper_canary_profile_contract,
     hopper_formal_profile_contract,
+    hopper_profile_contract,
     load_hopper_collection_plan,
     load_hopper_canary_plan,
     load_hopper_formal_plan,
@@ -68,7 +69,7 @@ def dataset_contract(task_contract_sha256: str = "b" * 64) -> dict:
     )
 
 
-def create_staging(root: Path) -> None:
+def create_staging(root: Path, episode_spec: dict | None = None) -> None:
     samples = 3
     frames = root / "frames"
     frames.mkdir(parents=True)
@@ -91,6 +92,10 @@ def create_staging(root: Path) -> None:
     np.savez_compressed(arrays_path, **arrays)
 
     task_contract = {"schema": "test_hopper_task"}
+    if episode_spec is not None:
+        task_contract["randomization_profile"] = hopper_profile_contract(
+            episode_spec["profile"]
+        )
     task_contract["sha256"] = canonical_json_sha256(task_contract)
     contract = dataset_contract(task_contract["sha256"])
     tree_digest, count, size = sha256_tree(frames)
@@ -108,6 +113,9 @@ def create_staging(root: Path) -> None:
             "frames": {"sha256": tree_digest, "count": count, "bytes": size},
         },
     }
+    if episode_spec is not None:
+        manifest["seed"] = episode_spec["seed"]
+        manifest["episode_randomization"] = episode_spec
     (root / "manifest.json").write_text(json.dumps(manifest), encoding="utf-8")
 
 
@@ -146,6 +154,24 @@ class HopperStagingValidationTest(unittest.TestCase):
             self.assertEqual(manifest["samples"], 3)
             self.assertEqual(arrays["observation_state"].shape, (3, 23))
             self.assertEqual(arrays["action"].shape, (3, 4))
+
+    def test_formal_randomization_staging_round_trip(self) -> None:
+        parameters = {
+            name: 0.5 * (minimum + maximum)
+            for name, (minimum, maximum) in HOPPER_FORMAL_V1_RANGES.items()
+        }
+        spec = build_hopper_episode_randomization(
+            episode_index=0,
+            seed=4200,
+            parameters=parameters,
+            profile="hopper_formal_v1",
+            split="train",
+        )
+        with tempfile.TemporaryDirectory() as temp_dir:
+            root = Path(temp_dir)
+            create_staging(root, spec)
+            manifest, _ = load_hopper_staged_episode(root)
+            self.assertEqual(manifest["episode_randomization"], spec)
 
     def test_duplicate_camera_frame_is_rejected(self) -> None:
         with tempfile.TemporaryDirectory() as temp_dir:
