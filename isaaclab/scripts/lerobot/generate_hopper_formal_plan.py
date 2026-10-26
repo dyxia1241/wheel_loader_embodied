@@ -19,7 +19,7 @@ from lerobot_bridge import (  # noqa: E402
     HOPPER_FORMAL_EPISODES,
     HOPPER_FORMAL_PLAN_SCHEMA,
     HOPPER_FORMAL_SPLIT_COUNTS,
-    HOPPER_FORMAL_V1_RANGES,
+    HOPPER_FORMAL_V2_RANGES,
     build_hopper_episode_randomization,
     hopper_formal_profile_contract,
     load_hopper_formal_plan,
@@ -29,13 +29,16 @@ from lerobot_bridge.contract import canonical_json_sha256  # noqa: E402
 
 VALIDATION_INDICES = {8, 18, 28}
 TEST_INDICES = {9, 19, 29}
-PHYSICAL_PARAMETERS = tuple(
-    name for name in HOPPER_FORMAL_V1_RANGES if not name.endswith("_scale")
+ACTIVE_PARAMETERS = tuple(
+    name
+    for name, (minimum, maximum) in HOPPER_FORMAL_V2_RANGES.items()
+    if minimum < maximum
 )
-LIGHT_PARAMETERS = tuple(
-    name for name in HOPPER_FORMAL_V1_RANGES if name.endswith("_scale")
+FIXED_PARAMETERS = tuple(
+    name
+    for name, (minimum, maximum) in HOPPER_FORMAL_V2_RANGES.items()
+    if minimum == maximum
 )
-PHYSICAL_LEVELS = (-0.75, -0.25, 0.25, 0.75)
 
 
 def write_json(path: Path, value: dict[str, Any]) -> None:
@@ -66,38 +69,24 @@ def split_for_index(index: int) -> str:
     return "train"
 
 
-def axis_stratified_parameters(
-    seed_start: int,
-) -> list[tuple[str, float, dict[str, float]]]:
-    """Vary one physical factor at a time while independently varying lighting."""
+def safe_latin_hypercube_parameters(seed_start: int) -> list[dict[str, float]]:
+    """Stratify only the three axes accepted by the formal-v2 preflight."""
     count = HOPPER_FORMAL_EPISODES
-    midpoint = {
+    parameters_by_episode = [{
         name: 0.5 * (minimum + maximum)
-        for name, (minimum, maximum) in HOPPER_FORMAL_V1_RANGES.items()
-    }
-    candidates: list[tuple[str, float, dict[str, float]]] = []
-    for name in PHYSICAL_PARAMETERS:
-        minimum, maximum = HOPPER_FORMAL_V1_RANGES[name]
-        half_width = 0.5 * (maximum - minimum)
-        for level in PHYSICAL_LEVELS:
-            parameters = dict(midpoint)
-            parameters[name] = round(midpoint[name] + level * half_width, 12)
-            candidates.append((name, level, parameters))
-    while len(candidates) < count:
-        candidates.append(("visual_only", 0.0, dict(midpoint)))
-    random.Random(seed_start + 104729).shuffle(candidates)
-
-    for parameter_index, name in enumerate(LIGHT_PARAMETERS):
-        minimum, maximum = HOPPER_FORMAL_V1_RANGES[name]
+        for name, (minimum, maximum) in HOPPER_FORMAL_V2_RANGES.items()
+    } for _ in range(count)]
+    for parameter_index, name in enumerate(ACTIVE_PARAMETERS):
+        minimum, maximum = HOPPER_FORMAL_V2_RANGES[name]
         bins = list(range(count))
         random.Random(seed_start + 7919 * (parameter_index + 1)).shuffle(bins)
         width = maximum - minimum
         for index, bin_index in enumerate(bins):
-            candidates[index][2][name] = round(
+            parameters_by_episode[index][name] = round(
                 minimum + ((bin_index + 0.5) / count) * width,
                 12,
             )
-    return candidates
+    return parameters_by_episode
 
 
 def main() -> None:
@@ -111,15 +100,13 @@ def main() -> None:
     output_dir = prepare_output(args.output_dir, args.replace)
 
     episodes: list[dict[str, Any]] = []
-    for index, (dominant_parameter, normalized_level, parameters) in enumerate(
-        axis_stratified_parameters(args.seed_start)
-    ):
+    for index, parameters in enumerate(safe_latin_hypercube_parameters(args.seed_start)):
         split = split_for_index(index)
         spec = build_hopper_episode_randomization(
             episode_index=index,
             seed=args.seed_start + index,
             parameters=parameters,
-            profile="hopper_formal_v1",
+            profile="hopper_formal_v2",
             split=split,
         )
         filename = f"episode_{index:03d}.json"
@@ -129,9 +116,7 @@ def main() -> None:
                 "episode_index": index,
                 "seed": spec["seed"],
                 "split": split,
-                "stratum": "axis_stratified_physics",
-                "dominant_parameter": dominant_parameter,
-                "normalized_level": normalized_level,
+                "stratum": "safe_latin_hypercube_bin_centers",
                 "spec_file": filename,
                 "sha256": spec["sha256"],
             }
@@ -143,16 +128,19 @@ def main() -> None:
         "count": HOPPER_FORMAL_EPISODES,
         "seed_start": args.seed_start,
         "sampling": {
-            "method": "axis_stratified_physics_plus_latin_hypercube_lighting",
-            "physical_design": "one_factor_at_a_time",
-            "physical_levels": list(PHYSICAL_LEVELS),
-            "lighting_bins_per_parameter": HOPPER_FORMAL_EPISODES,
+            "method": "safe_latin_hypercube_bin_centers",
+            "active_parameters": list(ACTIVE_PARAMETERS),
+            "fixed_parameters": list(FIXED_PARAMETERS),
+            "bins_per_active_parameter": HOPPER_FORMAL_EPISODES,
             "boundary_points_excluded": True,
             "failed_canary_region_excluded": "opposite_full_corner",
-            "failed_independent_lhs_combination_excluded": True,
+            "failed_formal_v1_regions_excluded": [
+                "independent_multi_physics_lhs",
+                "initial_bucket_offset_rad_positive_0.001",
+            ],
             "minimum_unique_values": {
-                **{name: 5 for name in PHYSICAL_PARAMETERS},
-                **{name: HOPPER_FORMAL_EPISODES for name in LIGHT_PARAMETERS},
+                **{name: HOPPER_FORMAL_EPISODES for name in ACTIVE_PARAMETERS},
+                **{name: 1 for name in FIXED_PARAMETERS},
             },
         },
         "split_policy": {

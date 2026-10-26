@@ -25,7 +25,7 @@ from lerobot_bridge import (  # noqa: E402
     HOPPER_FORMAL_EPISODES,
     HOPPER_FORMAL_PLAN_SCHEMA,
     HOPPER_FORMAL_SPLIT_COUNTS,
-    HOPPER_FORMAL_V1_RANGES,
+    HOPPER_FORMAL_V2_RANGES,
     HOPPER_STAGING_SCHEMA,
     apply_hopper_episode_randomization,
     build_hopper_episode_randomization,
@@ -158,13 +158,13 @@ class HopperStagingValidationTest(unittest.TestCase):
     def test_formal_randomization_staging_round_trip(self) -> None:
         parameters = {
             name: 0.5 * (minimum + maximum)
-            for name, (minimum, maximum) in HOPPER_FORMAL_V1_RANGES.items()
+            for name, (minimum, maximum) in HOPPER_FORMAL_V2_RANGES.items()
         }
         spec = build_hopper_episode_randomization(
             episode_index=0,
             seed=4200,
             parameters=parameters,
-            profile="hopper_formal_v1",
+            profile="hopper_formal_v2",
             split="train",
         )
         with tempfile.TemporaryDirectory() as temp_dir:
@@ -242,17 +242,17 @@ class HopperRandomizationTest(unittest.TestCase):
     def test_formal_profile_uses_conservative_envelope(self) -> None:
         parameters = {
             name: 0.5 * (minimum + maximum)
-            for name, (minimum, maximum) in HOPPER_FORMAL_V1_RANGES.items()
+            for name, (minimum, maximum) in HOPPER_FORMAL_V2_RANGES.items()
         }
         spec = build_hopper_episode_randomization(
             episode_index=0,
             seed=4200,
             parameters=parameters,
-            profile="hopper_formal_v1",
+            profile="hopper_formal_v2",
             split="train",
         )
         self.assertEqual(validate_hopper_episode_randomization(spec), spec["sha256"])
-        self.assertEqual(spec["profile"], "hopper_formal_v1")
+        self.assertEqual(spec["profile"], "hopper_formal_v2")
         self.assertEqual(spec["split"], "train")
         self.assertEqual(parameters["pile_offset_x_m"], -0.02)
         with self.assertRaisesRegex(ValueError, "invalid for profile"):
@@ -260,7 +260,7 @@ class HopperRandomizationTest(unittest.TestCase):
                 episode_index=0,
                 seed=4200,
                 parameters=parameters,
-                profile="hopper_formal_v1",
+                profile="hopper_formal_v2",
                 split="canary",
             )
 
@@ -316,13 +316,13 @@ class HopperRandomizationTest(unittest.TestCase):
                     name: minimum
                     + ((index + 0.5) / HOPPER_FORMAL_EPISODES)
                     * (maximum - minimum)
-                    for name, (minimum, maximum) in HOPPER_FORMAL_V1_RANGES.items()
+                    for name, (minimum, maximum) in HOPPER_FORMAL_V2_RANGES.items()
                 }
                 spec = build_hopper_episode_randomization(
                     episode_index=index,
                     seed=4200 + index,
                     parameters=parameters,
-                    profile="hopper_formal_v1",
+                    profile="hopper_formal_v2",
                     split=split,
                 )
                 filename = f"episode_{index:03d}.json"
