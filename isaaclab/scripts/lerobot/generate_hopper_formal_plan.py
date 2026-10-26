@@ -19,7 +19,7 @@ from lerobot_bridge import (  # noqa: E402
     HOPPER_FORMAL_EPISODES,
     HOPPER_FORMAL_PLAN_SCHEMA,
     HOPPER_FORMAL_SPLIT_COUNTS,
-    HOPPER_FORMAL_V2_RANGES,
+    HOPPER_FORMAL_V3_RANGES,
     build_hopper_episode_randomization,
     hopper_formal_profile_contract,
     load_hopper_formal_plan,
@@ -31,12 +31,12 @@ VALIDATION_INDICES = {8, 18, 28}
 TEST_INDICES = {9, 19, 29}
 ACTIVE_PARAMETERS = tuple(
     name
-    for name, (minimum, maximum) in HOPPER_FORMAL_V2_RANGES.items()
+    for name, (minimum, maximum) in HOPPER_FORMAL_V3_RANGES.items()
     if minimum < maximum
 )
 FIXED_PARAMETERS = tuple(
     name
-    for name, (minimum, maximum) in HOPPER_FORMAL_V2_RANGES.items()
+    for name, (minimum, maximum) in HOPPER_FORMAL_V3_RANGES.items()
     if minimum == maximum
 )
 
@@ -70,14 +70,14 @@ def split_for_index(index: int) -> str:
 
 
 def safe_latin_hypercube_parameters(seed_start: int) -> list[dict[str, float]]:
-    """Stratify only the three axes accepted by the formal-v2 preflight."""
+    """Stratify only the two lighting axes accepted by formal-v3."""
     count = HOPPER_FORMAL_EPISODES
     parameters_by_episode = [{
         name: 0.5 * (minimum + maximum)
-        for name, (minimum, maximum) in HOPPER_FORMAL_V2_RANGES.items()
+        for name, (minimum, maximum) in HOPPER_FORMAL_V3_RANGES.items()
     } for _ in range(count)]
     for parameter_index, name in enumerate(ACTIVE_PARAMETERS):
-        minimum, maximum = HOPPER_FORMAL_V2_RANGES[name]
+        minimum, maximum = HOPPER_FORMAL_V3_RANGES[name]
         bins = list(range(count))
         random.Random(seed_start + 7919 * (parameter_index + 1)).shuffle(bins)
         width = maximum - minimum
@@ -106,7 +106,7 @@ def main() -> None:
             episode_index=index,
             seed=args.seed_start + index,
             parameters=parameters,
-            profile="hopper_formal_v2",
+            profile="hopper_formal_v3",
             split=split,
         )
         filename = f"episode_{index:03d}.json"
@@ -137,7 +137,10 @@ def main() -> None:
             "failed_formal_v1_regions_excluded": [
                 "independent_multi_physics_lhs",
                 "initial_bucket_offset_rad_positive_0.001",
+                "pile_offset_x_m_randomization",
             ],
+            "physical_randomization_deferred": True,
+            "minimum_unique_action_trajectories": 1,
             "minimum_unique_values": {
                 **{name: HOPPER_FORMAL_EPISODES for name in ACTIVE_PARAMETERS},
                 **{name: 1 for name in FIXED_PARAMETERS},

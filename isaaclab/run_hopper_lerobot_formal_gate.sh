@@ -6,15 +6,15 @@ MANIP_ROOT="$(dirname "$PROJECT_ROOT")"
 ISAACLAB_ROOT="${ISAACLAB_ROOT:-$MANIP_ROOT/IsaacLab}"
 ISAACLAB_ENV="${ISAACLAB_ENV:-$ISAACLAB_ROOT/env_isaaclab}"
 LEROBOT_ENV="${LEROBOT_ENV:-$MANIP_ROOT/env_lerobot}"
-SEED_START="${HOPPER_FORMAL_SEED_START:-4200}"
+SEED_START="${HOPPER_FORMAL_SEED_START:-142}"
 MAX_CONTROL_STEPS="${HOPPER_FORMAL_MAX_CONTROL_STEPS:-1350}"
 RESUME="${HOPPER_FORMAL_RESUME:-1}"
 START_INDEX="${HOPPER_FORMAL_START_INDEX:-0}"
 END_INDEX="${HOPPER_FORMAL_END_INDEX:-30}"
-PLAN_DIR="${HOPPER_FORMAL_PLAN_DIR:-$PROJECT_ROOT/isaaclab/data/lerobot_plans/hopper_formal_v2_30}"
-STAGING_ROOT="${HOPPER_FORMAL_STAGING_ROOT:-$PROJECT_ROOT/isaaclab/data/lerobot_staging/hopper_formal_v2_30}"
-DATASET_DIR="${HOPPER_FORMAL_DATASET_DIR:-$PROJECT_ROOT/isaaclab/data/lerobot/wheel_loader_hopper_rgb_formal_v2_30}"
-LOG_DIR="${HOPPER_FORMAL_LOG_DIR:-$PROJECT_ROOT/isaaclab/logs/hopper_lerobot_formal_v2_30}"
+PLAN_DIR="${HOPPER_FORMAL_PLAN_DIR:-$PROJECT_ROOT/isaaclab/data/lerobot_plans/hopper_formal_v3_30}"
+STAGING_ROOT="${HOPPER_FORMAL_STAGING_ROOT:-$PROJECT_ROOT/isaaclab/data/lerobot_staging/hopper_formal_v3_30}"
+DATASET_DIR="${HOPPER_FORMAL_DATASET_DIR:-$PROJECT_ROOT/isaaclab/data/lerobot/wheel_loader_hopper_rgb_formal_v3_30}"
+LOG_DIR="${HOPPER_FORMAL_LOG_DIR:-$PROJECT_ROOT/isaaclab/logs/hopper_lerobot_formal_v3_30}"
 CONVERSION_REPORT="$LOG_DIR/conversion.json"
 VALIDATION_REPORT="$LOG_DIR/validation.json"
 SUMMARY_REPORT="$LOG_DIR/summary.json"
@@ -234,7 +234,7 @@ export HF_DATASETS_OFFLINE=1
   --staging-root "$STAGING_ROOT" \
   --output-dir "$DATASET_DIR" \
   --report "$CONVERSION_REPORT" \
-  --repo-id "local/wheel_loader_hopper_rgb_formal_v2_30" \
+  --repo-id "local/wheel_loader_hopper_rgb_formal_v3_30" \
   --replace
 
 "$LEROBOT_ENV/bin/python" \

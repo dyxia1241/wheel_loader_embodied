@@ -326,7 +326,11 @@ def main() -> None:
     frame_tree_digests = {
         manifest["artifacts"]["frames"]["sha256"] for manifest in manifests
     }
-    minimum_action_trajectories = 10 if formal else 2
+    minimum_action_trajectories = (
+        int(plan.get("sampling", {}).get("minimum_unique_action_trajectories", 10))
+        if formal
+        else 2
+    )
     if len(action_digests) < minimum_action_trajectories:
         raise ValueError("Hopper actions lack trajectory diversity.")
     if len(frame_tree_digests) != episode_count:

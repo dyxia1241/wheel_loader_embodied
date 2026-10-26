@@ -16,7 +16,7 @@ from .hopper_randomization import (
 
 HOPPER_CANARY_PLAN_SCHEMA = "wheel_loader_hopper_canary_plan_v1"
 HOPPER_CANARY_EPISODES = 3
-HOPPER_FORMAL_PLAN_SCHEMA = "wheel_loader_hopper_formal_plan_v2"
+HOPPER_FORMAL_PLAN_SCHEMA = "wheel_loader_hopper_formal_plan_v3"
 HOPPER_FORMAL_EPISODES = 30
 HOPPER_FORMAL_SPLIT_COUNTS = {"train": 24, "validation": 3, "test": 3}
 

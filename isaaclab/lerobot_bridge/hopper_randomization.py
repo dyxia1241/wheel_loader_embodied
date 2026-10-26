@@ -124,6 +124,38 @@ HOPPER_FORMAL_V2_PROFILE["sha256"] = canonical_json_sha256(
     HOPPER_FORMAL_V2_PROFILE
 )
 
+HOPPER_FORMAL_V3_RANGES: dict[str, tuple[float, float]] = {
+    "pile_offset_x_m": (0.0, 0.0),
+    "pile_offset_y_m": (0.0, 0.0),
+    "layer_0_y_offset_m": (0.0, 0.0),
+    "layer_1_y_offset_m": (0.0, 0.0),
+    "layer_2_y_offset_m": (0.0, 0.0),
+    "initial_boom_offset_rad": (0.0, 0.0),
+    "initial_bucket_offset_rad": (0.0, 0.0),
+    "dome_light_scale": (0.90, 1.10),
+    "key_light_scale": (0.90, 1.10),
+}
+
+HOPPER_FORMAL_V3_PROFILE: dict[str, Any] = {
+    "schema": HOPPER_RANDOMIZATION_PROFILE_SCHEMA,
+    "name": "hopper_formal_v3",
+    "sampling": "latin_hypercube_lighting_only_30",
+    "parameters": {
+        name: {"minimum": bounds[0], "maximum": bounds[1]}
+        for name, bounds in HOPPER_FORMAL_V3_RANGES.items()
+    },
+    "fixed": deepcopy(HOPPER_FIXED_CONTRACT),
+    "derived_from": {
+        "profile": "hopper_formal_v2",
+        "accepted_axes": ["dome_light_scale", "key_light_scale"],
+        "physical_randomization_deferred": True,
+        "reason": "fixed feeder and current expert are not robust to pile-pose shifts",
+    },
+}
+HOPPER_FORMAL_V3_PROFILE["sha256"] = canonical_json_sha256(
+    HOPPER_FORMAL_V3_PROFILE
+)
+
 HOPPER_RANDOMIZATION_PROFILES = {
     HOPPER_CANARY_V1_PROFILE["name"]: (
         HOPPER_CANARY_V1_PROFILE,
@@ -140,6 +172,11 @@ HOPPER_RANDOMIZATION_PROFILES = {
         HOPPER_FORMAL_V2_RANGES,
         {"train", "validation", "test"},
     ),
+    HOPPER_FORMAL_V3_PROFILE["name"]: (
+        HOPPER_FORMAL_V3_PROFILE,
+        HOPPER_FORMAL_V3_RANGES,
+        {"train", "validation", "test"},
+    ),
 }
 
 
@@ -148,7 +185,7 @@ def hopper_canary_profile_contract() -> dict[str, Any]:
 
 
 def hopper_formal_profile_contract() -> dict[str, Any]:
-    return deepcopy(HOPPER_FORMAL_V2_PROFILE)
+    return deepcopy(HOPPER_FORMAL_V3_PROFILE)
 
 
 def hopper_profile_contract(profile: str) -> dict[str, Any]:
@@ -253,6 +290,8 @@ __all__ = [
     "HOPPER_FORMAL_V1_RANGES",
     "HOPPER_FORMAL_V2_PROFILE",
     "HOPPER_FORMAL_V2_RANGES",
+    "HOPPER_FORMAL_V3_PROFILE",
+    "HOPPER_FORMAL_V3_RANGES",
     "HOPPER_RANDOMIZATION_PROFILE_SCHEMA",
     "HOPPER_RANDOMIZATION_PROFILES",
     "HOPPER_RANDOMIZATION_SPEC_SCHEMA",
