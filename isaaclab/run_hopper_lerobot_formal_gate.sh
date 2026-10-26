@@ -77,21 +77,38 @@ for (( episode_index=0; episode_index<EPISODE_COUNT; episode_index++ )); do
   if [[ "$RESUME" == "1" && -s "$staging_dir/manifest.json" && \
     -s "$collection_report" && -s "$replay_report" ]]; then
     if PYTHONPATH="$PROJECT_ROOT/isaaclab" "$LEROBOT_ENV/bin/python" - \
-      "$staging_dir" "$spec_path" "$collection_report" "$replay_report" <<'PY'
+      "$staging_dir" "$spec_path" "$collection_report" "$replay_report" \
+      "$PROJECT_ROOT" <<'PY'
 import json
+import subprocess
 import sys
-from lerobot_bridge import load_hopper_staged_episode
+from pathlib import Path
+from lerobot_bridge import load_hopper_staged_episode, sha256_file
 
 manifest, _ = load_hopper_staged_episode(sys.argv[1])
 spec = json.load(open(sys.argv[2], encoding="utf-8"))
 collection = json.load(open(sys.argv[3], encoding="utf-8"))
 replay = json.load(open(sys.argv[4], encoding="utf-8"))
+project_root = Path(sys.argv[5]).resolve()
+current_commit = subprocess.run(
+    ["git", "-C", str(project_root), "rev-parse", "HEAD"],
+    check=True,
+    capture_output=True,
+    text=True,
+).stdout.strip()
+source_matches = all(
+    sha256_file(project_root / relative_path) == digest
+    for relative_path, digest in manifest.get("source_sha256", {}).items()
+)
 if (
     manifest.get("episode_randomization") != spec
     or collection.get("status") != "passed"
     or replay.get("status") != "passed"
     or collection.get("randomization_sha256") != spec["sha256"]
     or replay.get("randomization_sha256") != spec["sha256"]
+    or manifest.get("runtime", {}).get("project_git_commit") != current_commit
+    or manifest.get("runtime", {}).get("project_git_dirty") is not False
+    or not source_matches
 ):
     raise SystemExit(1)
 PY

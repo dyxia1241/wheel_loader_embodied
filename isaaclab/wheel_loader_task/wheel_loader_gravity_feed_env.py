@@ -172,6 +172,10 @@ class WheelLoaderGravityFeedEnv(WheelLoaderMobileScoopEnv):
         retry_curl_timeout_steps = round(
             self.cfg.expert_retry_curl_timeout_s / self.step_dt
         )
+        pile_offset_x = float(self.cfg.pile_xy_offset[0])
+        approach_x = self.cfg.expert_approach_x + pile_offset_x
+        reverse_x = self.cfg.expert_reverse_x + pile_offset_x
+        retry_approach_x = self.cfg.expert_retry_approach_x + pile_offset_x
 
         feed_ready = self._pickup_count >= self.cfg.minimum_pickup_ready_cubes
         leave_settle = (self._expert_phase == 0) & (
@@ -182,7 +186,7 @@ class WheelLoaderGravityFeedEnv(WheelLoaderMobileScoopEnv):
 
         phase_elapsed = current_step - self._expert_phase_start_step
         leave_approach = (self._expert_phase == 1) & (
-            (root_x >= self.cfg.expert_approach_x)
+            (root_x >= approach_x)
             | (phase_elapsed >= approach_timeout_steps)
         )
         self._advance_expert_phase(leave_approach, 2, current_step)
@@ -218,14 +222,14 @@ class WheelLoaderGravityFeedEnv(WheelLoaderMobileScoopEnv):
 
         phase_elapsed = current_step - self._expert_phase_start_step
         leave_reverse = (self._expert_phase == 4) & (
-            (root_x <= self.cfg.expert_reverse_x)
+            (root_x <= reverse_x)
             | (phase_elapsed >= reverse_timeout_steps)
         )
         self._advance_expert_phase(leave_reverse, 5, current_step)
 
         phase_elapsed = current_step - self._expert_phase_start_step
         leave_retry_approach = (self._expert_phase == 5) & (
-            (root_x >= self.cfg.expert_retry_approach_x)
+            (root_x >= retry_approach_x)
             | (phase_elapsed >= retry_approach_timeout_steps)
         )
         self._advance_expert_phase(leave_retry_approach, 6, current_step)
