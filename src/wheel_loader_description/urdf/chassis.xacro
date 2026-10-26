@@ -31,11 +31,12 @@
                ixy="0.0" ixz="0.0" iyz="0.0"/>
     </inertial>
     <visual>
-      <origin xyz="0 0 0" rpy="0 0 0"/>
+      <!-- V4.1: turn the exposed red origin marker into an articulation pin. -->
+      <origin xyz="0 0 0.52" rpy="0 0 0"/>
       <geometry>
-        <sphere radius="0.15"/>
+        <cylinder radius="0.20" length="0.95"/>
       </geometry>
-      <material name="red"/>
+      <material name="graphite"/>
     </visual>
   </link>
 
@@ -50,12 +51,88 @@
       <inertia ixx="2000.0" iyy="2800.0" izz="4800.0"
                ixy="0.0" ixz="0.0" iyz="0.0"/>
     </inertial>
+    <!-- V4.1 visual shell. The original collision box below is unchanged. -->
     <visual>
-      <origin xyz="${rear_chassis_center_x} 0 ${chassis_z_offset}" rpy="0 0 0"/>
+      <origin xyz="${rear_chassis_center_x} 0 0.44" rpy="0 0 0"/>
       <geometry>
-        <box size="${rear_chassis_length} ${chassis_width} ${chassis_height}"/>
+        <box size="${rear_chassis_length} 2.38 0.88"/>
+      </geometry>
+      <material name="construction_yellow"/>
+    </visual>
+    <visual>
+      <origin xyz="${rear_chassis_center_x + 0.08} 0 0.96" rpy="0 -0.035 0"/>
+      <geometry>
+        <box size="2.78 2.24 0.22"/>
       </geometry>
       <material name="yellow"/>
+    </visual>
+    <!-- Rear engine cover and rounded-looking counterweight, assembled from low-poly primitives. -->
+    <visual>
+      <origin xyz="-2.42 0 1.17" rpy="0 -0.08 0"/>
+      <geometry>
+        <box size="1.02 2.12 0.66"/>
+      </geometry>
+      <material name="dark_yellow"/>
+    </visual>
+    <visual>
+      <origin xyz="-2.91 0 0.67" rpy="0 0 0"/>
+      <geometry>
+        <box size="0.17 2.25 0.84"/>
+      </geometry>
+      <material name="construction_yellow"/>
+    </visual>
+    <visual>
+      <origin xyz="-2.955 0 1.02" rpy="0 0 0"/>
+      <geometry>
+        <box size="0.08 1.72 0.24"/>
+      </geometry>
+      <material name="graphite"/>
+    </visual>
+    <!-- Rear wheel fenders. -->
+    <visual>
+      <origin xyz="-2.25 1.15 0.86" rpy="0 0 0"/>
+      <geometry>
+        <box size="1.58 0.42 0.12"/>
+      </geometry>
+      <material name="construction_yellow"/>
+    </visual>
+    <visual>
+      <origin xyz="-2.25 -1.15 0.86" rpy="0 0 0"/>
+      <geometry>
+        <box size="1.58 0.42 0.12"/>
+      </geometry>
+      <material name="construction_yellow"/>
+    </visual>
+    <!-- Service steps, exhaust stack and rear lamps. -->
+    <visual>
+      <origin xyz="-0.72 1.34 0.42" rpy="0 0 0"/>
+      <geometry><box size="0.48 0.20 0.10"/></geometry>
+      <material name="graphite"/>
+    </visual>
+    <visual>
+      <origin xyz="-0.72 1.34 0.69" rpy="0 0 0"/>
+      <geometry><box size="0.48 0.20 0.10"/></geometry>
+      <material name="graphite"/>
+    </visual>
+    <visual>
+      <origin xyz="-2.25 -0.76 1.63" rpy="0 0 0"/>
+      <geometry><cylinder radius="0.075" length="1.05"/></geometry>
+      <material name="graphite"/>
+    </visual>
+    <visual>
+      <origin xyz="-2.25 -0.76 2.17" rpy="0 0 0"/>
+      <geometry><cylinder radius="0.095" length="0.12"/></geometry>
+      <material name="black"/>
+    </visual>
+    <visual>
+      <origin xyz="-3.01 0.74 0.72" rpy="0 0 0"/>
+      <geometry><box size="0.035 0.30 0.17"/></geometry>
+      <material name="signal_red"/>
+    </visual>
+    <visual>
+      <origin xyz="-3.01 -0.74 0.72" rpy="0 0 0"/>
+      <geometry><box size="0.035 0.30 0.17"/></geometry>
+      <material name="signal_red"/>
     </visual>
     <collision>
       <origin xyz="${rear_chassis_center_x} 0 ${chassis_z_offset}" rpy="0 0 0"/>
@@ -85,12 +162,70 @@
       <inertia ixx="50.0" iyy="50.0" izz="80.0"
                ixy="0.0" ixz="0.0" iyz="0.0"/>
     </inertial>
+    <!-- V4.1 cab: a framed glass enclosure replaces the solid yellow box. -->
     <visual>
-      <origin xyz="0 0 ${cab_z_offset}" rpy="0 0 0"/>
-      <geometry>
-        <box size="${cab_length} ${cab_width} ${cab_height}"/>
-      </geometry>
-      <material name="yellow"/>
+      <origin xyz="0 0 0.77" rpy="0 0 0"/>
+      <geometry><box size="${cab_length} ${cab_width} 0.34"/></geometry>
+      <material name="construction_yellow"/>
+    </visual>
+    <visual>
+      <origin xyz="0 0 2.18" rpy="0 0 0"/>
+      <geometry><box size="1.98 1.98 0.16"/></geometry>
+      <material name="construction_yellow"/>
+    </visual>
+    <!-- Four structural corner posts. -->
+    <visual>
+      <origin xyz="0.82 0.82 1.50" rpy="0 0 0"/>
+      <geometry><box size="0.14 0.14 1.32"/></geometry>
+      <material name="graphite"/>
+    </visual>
+    <visual>
+      <origin xyz="0.82 -0.82 1.50" rpy="0 0 0"/>
+      <geometry><box size="0.14 0.14 1.32"/></geometry>
+      <material name="graphite"/>
+    </visual>
+    <visual>
+      <origin xyz="-0.82 0.82 1.50" rpy="0 0 0"/>
+      <geometry><box size="0.14 0.14 1.32"/></geometry>
+      <material name="graphite"/>
+    </visual>
+    <visual>
+      <origin xyz="-0.82 -0.82 1.50" rpy="0 0 0"/>
+      <geometry><box size="0.14 0.14 1.32"/></geometry>
+      <material name="graphite"/>
+    </visual>
+    <!-- Side and rear glazing. The existing cab_window_link supplies the front glazing. -->
+    <visual>
+      <origin xyz="0 0.906 1.50" rpy="0 0 0"/>
+      <geometry><box size="1.46 0.035 1.10"/></geometry>
+      <material name="smoked_glass"/>
+    </visual>
+    <visual>
+      <origin xyz="0 -0.906 1.50" rpy="0 0 0"/>
+      <geometry><box size="1.46 0.035 1.10"/></geometry>
+      <material name="smoked_glass"/>
+    </visual>
+    <visual>
+      <origin xyz="-0.906 0 1.50" rpy="0 0 0"/>
+      <geometry><box size="0.035 1.48 1.10"/></geometry>
+      <material name="smoked_glass"/>
+    </visual>
+    <!-- Seat visible through the glazing. -->
+    <visual>
+      <origin xyz="-0.18 0 1.20" rpy="0 0 0"/>
+      <geometry><box size="0.48 0.58 0.18"/></geometry>
+      <material name="black"/>
+    </visual>
+    <visual>
+      <origin xyz="-0.38 0 1.53" rpy="0 -0.12 0"/>
+      <geometry><box size="0.16 0.58 0.66"/></geometry>
+      <material name="black"/>
+    </visual>
+    <!-- Roof-mounted amber beacon. -->
+    <visual>
+      <origin xyz="-0.48 0 2.35" rpy="0 0 0"/>
+      <geometry><cylinder radius="0.105" length="0.20"/></geometry>
+      <material name="amber"/>
     </visual>
     <collision>
       <origin xyz="0 0 ${cab_z_offset}" rpy="0 0 0"/>
@@ -113,11 +248,11 @@
   <!-- 驾驶室玻璃窗（前窗） -->
   <link name="cab_window_link">
     <visual>
-      <origin xyz="0 0 ${cab_z_offset}" rpy="0 0 0"/>
+      <origin xyz="0 0 1.50" rpy="0 -0.08 0"/>
       <geometry>
-        <box size="0.05 ${cab_width-0.2} ${cab_height-0.3}"/>
+        <box size="0.04 ${cab_width-0.28} 1.10"/>
       </geometry>
-      <material name="glass"/>
+      <material name="smoked_glass"/>
     </visual>
   </link>
 
@@ -140,12 +275,48 @@
       <inertia ixx="1500.0" iyy="2000.0" izz="3500.0"
                ixy="0.0" ixz="0.0" iyz="0.0"/>
     </inertial>
+    <!-- V4.1 front frame shell; collision remains the original 3.0 x 2.5 x 1.2 box. -->
     <visual>
-      <origin xyz="${front_chassis_center_x} 0 ${chassis_z_offset}" rpy="0 0 0"/>
-      <geometry>
-        <box size="${front_chassis_length} ${chassis_width} ${chassis_height}"/>
-      </geometry>
+      <origin xyz="${front_chassis_center_x} 0 0.40" rpy="0 0 0"/>
+      <geometry><box size="${front_chassis_length} 2.38 0.80"/></geometry>
+      <material name="construction_yellow"/>
+    </visual>
+    <visual>
+      <origin xyz="1.46 0 0.87" rpy="0 -0.055 0"/>
+      <geometry><box size="2.75 2.22 0.30"/></geometry>
       <material name="yellow"/>
+    </visual>
+    <!-- Paired boom towers make the front frame read as load-bearing machinery. -->
+    <visual>
+      <origin xyz="2.42 0.73 1.22" rpy="0 -0.08 0"/>
+      <geometry><box size="0.64 0.30 0.92"/></geometry>
+      <material name="construction_yellow"/>
+    </visual>
+    <visual>
+      <origin xyz="2.42 -0.73 1.22" rpy="0 -0.08 0"/>
+      <geometry><box size="0.64 0.30 0.92"/></geometry>
+      <material name="construction_yellow"/>
+    </visual>
+    <!-- Front wheel fenders and work lamps. -->
+    <visual>
+      <origin xyz="2.25 1.15 0.86" rpy="0 0 0"/>
+      <geometry><box size="1.58 0.42 0.12"/></geometry>
+      <material name="construction_yellow"/>
+    </visual>
+    <visual>
+      <origin xyz="2.25 -1.15 0.86" rpy="0 0 0"/>
+      <geometry><box size="1.58 0.42 0.12"/></geometry>
+      <material name="construction_yellow"/>
+    </visual>
+    <visual>
+      <origin xyz="3.01 0.72 0.72" rpy="0 0 0"/>
+      <geometry><box size="0.035 0.30 0.17"/></geometry>
+      <material name="lamp_white"/>
+    </visual>
+    <visual>
+      <origin xyz="3.01 -0.72 0.72" rpy="0 0 0"/>
+      <geometry><box size="0.035 0.30 0.17"/></geometry>
+      <material name="lamp_white"/>
     </visual>
     <collision>
       <origin xyz="${front_chassis_center_x} 0 ${chassis_z_offset}" rpy="0 0 0"/>
@@ -167,7 +338,7 @@
     <dynamics damping="5.0" friction="1.0"/>
   </joint>
 
-  <!-- 发动机罩（位于前车体后部上方） -->
+  <!-- 铰接液压/检修罩。保留原 link、惯量和碰撞体以兼容既有任务。 -->
   <link name="hood_link">
     <inertial>
       <origin xyz="0 0 0" rpy="0 0 0"/>
@@ -176,11 +347,14 @@
                ixy="0.0" ixz="0.0" iyz="0.0"/>
     </inertial>
     <visual>
-      <origin xyz="0 0 0.5" rpy="0 0 0"/>
-      <geometry>
-        <box size="1.0 ${chassis_width-0.2} 0.6"/>
-      </geometry>
+      <origin xyz="-0.02 0 0.40" rpy="0 -0.06 0"/>
+      <geometry><box size="0.98 2.20 0.42"/></geometry>
       <material name="dark_yellow"/>
+    </visual>
+    <visual>
+      <origin xyz="-0.08 0 0.68" rpy="0 -0.06 0"/>
+      <geometry><box size="0.76 1.72 0.18"/></geometry>
+      <material name="graphite"/>
     </visual>
     <collision>
       <origin xyz="0 0 0.5" rpy="0 0 0"/>

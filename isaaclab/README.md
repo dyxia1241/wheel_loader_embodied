@@ -72,6 +72,14 @@ From the repository root:
 # Collect, convert, reload, and validate exactly one successful LeRobot v3 episode.
 # Isaac and the CPU-only converter run sequentially; no training or Hub upload occurs.
 ./isaaclab/run_lerobot_episode_smoke.sh
+
+# Run the corresponding one-episode V4.1 hopper RGB/4-D action smoke.
+# This remains one environment and one camera, and never starts training.
+./isaaclab/run_hopper_lerobot_episode_smoke.sh
+
+# Run the three-episode V4.1 randomization canary, replay every episode, then
+# convert and validate one aggregate LeRobot v3 dataset. No training is started.
+./isaaclab/run_hopper_lerobot_canary_gate.sh
 ```
 
 The smoke-test report is written to `isaaclab/logs/headless_smoke.json`. Override the
@@ -166,6 +174,22 @@ cubes reached the hopper volume, two satisfied the stable-delivery criterion, no
 and minimum chassis-to-hopper clearance was 2.30 m. The camera-free run peaked at 3700 MiB total
 GPU use; the 1280x720 headless render peaked at 5619 MiB, both below the 18 GiB watchdog.
 
+### V4.1 appearance-only loader shell
+
+The V4.1 loader keeps every collision shape, inertial entry, joint name, joint origin, and joint
+limit from V4. Its Xacro visuals now use a layered front/rear body, framed smoked-glass cab, rear
+engine cover and counterweight, paired lift arms, coarse tire tread and wheel hubs, hydraulic
+barrels/rods, and a reinforced steel bucket. The implementation remains primitive-only: there are
+no external meshes or textures to inflate startup time or GPU memory.
+
+The expanded mobile URDF contains 127 visual elements while preserving the same 18-link physical
+contract and all 17 joints. Content-addressed conversion records it as mobile asset digest
+`765eec30f44448ec`. The seed-42 camera-free V4 task remained successful in 1133 steps with two
+stable deliveries and 2.301 m minimum hopper clearance, peaking at 3953 MiB total GPU use. The
+1280x720 one-camera headless render peaked at 6318 MiB and is saved as
+`../../pics/wheel_loader_v4_1.png`. Because the robot pixels changed, image datasets created before
+V4.1 should retain their original asset digest rather than being mixed without provenance.
+
 The resource-safe mobile evaluator launches seeds 42, 43, and 44 as isolated sequential processes
 because repeated in-process reset currently closes this Isaac runtime. Each process still uses one
 environment, no cameras, and the same GPU/RAM watchdog. The validated smoke passed 3/3 episodes in
@@ -197,6 +221,62 @@ It retained and lifted three cubes, decoded all 123 H.264 frames, and reproduced
 with zero measured state error and `2.98e-8` maximum interval-reward error. Collection peaked at
 5383 MiB total GPU use and 6.878 GiB process RSS; no OOM guard fired. The final LeRobot dataset is
 about 494 kB, while lossless staging frames occupy about 6.1 MB.
+
+### V4.1 hopper RGB/LeRobot bridge
+
+`Isaac-WheelLoader-Gravity-Feed-Hopper-RGB-Direct-v0` is the visual data-collection form of the
+V4.1 task. Its normalized action is fixed as `[wheel velocity, articulation steering, boom
+position, bucket position]`; the corresponding physical target ranges are `[-1.05, 1.05] rad/s`,
+`[-0.48, 0.48] rad`, `[-0.17, 0.45] rad`, and `[-0.45, 0.75] rad`. The actor receives one
+320x240 RGB image and a 23-D robot-only proprioceptive vector containing base linear/angular
+velocity, forward direction, four wheel velocities, steering/boom/bucket position and velocity,
+and the previous 4-D action. The complete 156-D diagnostic state is stored only as privileged QA
+metadata and is excluded from the declared training inputs.
+
+The bridge samples at 15 Hz under the 30 Hz controller and holds every expert action for two
+control steps. `run_hopper_lerobot_episode_smoke.sh` performs one headless collection, a separate
+camera-free deterministic replay, CPU-only LeRobot 0.4.3 conversion, video decoding, and column
+round-trip validation. Collection and replay run sequentially under an 18 GiB total-GPU watchdog;
+conversion sees no CUDA device. The command never starts training, uploads data, or launches a
+multi-episode job.
+
+The validated seed-42 episode contains 572 RGB/action rows over 1144 control steps (38.13 simulated
+seconds), delivers two cubes, and keeps 2.273 m minimum chassis-to-hopper clearance. Replay produced
+zero state error and `4.77e-7` maximum interval-reward error. The final LeRobot dataset is about
+1.8 MB, lossless staging is about 37 MB, peak total GPU use was 5886 MiB, and minimum available
+system memory remained 24.592 GiB. Artifacts are under
+`isaaclab/data/lerobot/wheel_loader_hopper_rgb_v2`, staging under
+`isaaclab/data/lerobot_staging/hopper_v2_seed_42`, and the summary under
+`isaaclab/logs/hopper_lerobot_smoke/summary.json`.
+
+### V4.1 randomized collection canary
+
+The first controlled randomization profile is versioned as `hopper_canary_v1`. It perturbs pile
+position and layer offsets, initial boom/bucket position, and two light intensities while keeping
+the hopper, camera calibration, physics, robot root pose, expert logic, and action ranges fixed.
+The generated plan records every sampled value and its hash before collection. One full opposite
+boundary corner was rejected after the expert did not finish within 1350 control steps; the plan
+records that probe and replaces it with an opposite half-amplitude sample rather than silently
+expanding the accepted operating region.
+
+`run_hopper_lerobot_canary_gate.sh` runs the three accepted episodes as isolated sequential Isaac
+processes, followed by camera-free replay. Only after Isaac exits does the CPU-only LeRobot process
+build and reload the aggregate dataset. Resume is allowed only when the episode specification,
+randomization profile, collection manifest, and replay hashes still match. Each Isaac process uses
+one environment, one 320x240 RGB camera at 15 Hz, and the 18 GiB GPU/RAM watchdog.
+
+The validated canary passed 3/3 episodes and contains 1667 synchronized RGB/proprioception/action
+rows (`541`, `559`, and `567`). All episodes delivered two cubes; the minimum chassis-to-hopper
+clearance was 2.281 m. The three randomization specifications, action trajectories, and RGB frame
+trees are all distinct. Camera-free replay produced zero observation error and at most `5.96e-7`
+interval-reward error. Peak total GPU use was 5692 MiB and minimum available system memory was
+24.988 GiB. Lossless staging occupies about 101 MB and the final LeRobot v3 dataset about 4.9 MB.
+
+The plan is under `isaaclab/data/lerobot_plans/hopper_canary_v1_3/`, staging under
+`isaaclab/data/lerobot_staging/hopper_canary_v1_3/`, the aggregate dataset under
+`isaaclab/data/lerobot/wheel_loader_hopper_rgb_canary_v1/`, and the reports under
+`isaaclab/logs/hopper_lerobot_canary_v1/`. This is a stability canary, not the formal 30-episode
+gate: it performs no training, upload, or release promotion.
 
 ## Minimal closed loop
 

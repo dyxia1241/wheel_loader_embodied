@@ -25,14 +25,42 @@
         <inertia ixx="20.0" iyy="200.0" izz="200.0"
                  ixy="0.0" ixz="0.0" iyz="0.0"/>
       </inertial>
+      <!-- V4.1 twin lift arms. The narrow central collision beam below is unchanged. -->
       <visual>
-        <origin xyz="${boom_length/2} 0 0" rpy="0 0 0"/>
-        <geometry>
-          <box size="${boom_length} ${boom_width} ${boom_height}"/>
-        </geometry>
-        <material name="dark_grey">
-        <color rgba="0.3 0.3 0.3 1.0"/>
-      </material>
+        <origin xyz="${boom_length/2} 0.68 0" rpy="0 0 0"/>
+        <geometry><box size="${boom_length} 0.28 0.30"/></geometry>
+        <material name="construction_yellow"/>
+      </visual>
+      <visual>
+        <origin xyz="${boom_length/2} -0.68 0" rpy="0 0 0"/>
+        <geometry><box size="${boom_length} 0.28 0.30"/></geometry>
+        <material name="construction_yellow"/>
+      </visual>
+      <visual>
+        <origin xyz="0.18 0 0" rpy="0 0 0"/>
+        <geometry><box size="0.34 1.55 0.34"/></geometry>
+        <material name="dark_yellow"/>
+      </visual>
+      <visual>
+        <origin xyz="2.60 0 0" rpy="0 0 0"/>
+        <geometry><box size="0.36 1.55 0.28"/></geometry>
+        <material name="dark_yellow"/>
+      </visual>
+      <!-- Pivot bosses and a central Z-bar-inspired linkage. -->
+      <visual>
+        <origin xyz="0.06 0.68 0" rpy="${pi/2} 0 0"/>
+        <geometry><cylinder radius="0.24" length="0.36"/></geometry>
+        <material name="graphite"/>
+      </visual>
+      <visual>
+        <origin xyz="0.06 -0.68 0" rpy="${pi/2} 0 0"/>
+        <geometry><cylinder radius="0.24" length="0.36"/></geometry>
+        <material name="graphite"/>
+      </visual>
+      <visual>
+        <origin xyz="1.72 0 0.34" rpy="0 -0.20 0"/>
+        <geometry><box size="1.42 0.20 0.14"/></geometry>
+        <material name="graphite"/>
       </visual>
       <collision>
         <origin xyz="${boom_length/2} 0 0" rpy="0 0 0"/>
@@ -53,16 +81,27 @@
       <dynamics damping="500.0" friction="200.0"/>
     </joint>
 
-    <!-- 液压缸外观（简化） -->
+    <!-- Twin visual-only lift cylinders. -->
     <link name="boom_cylinder_link">
       <visual>
-        <origin xyz="0.6 0 0" rpy="0 0 0"/>
-        <geometry>
-          <cylinder radius="0.08" length="1.2"/>
-        </geometry>
-        <material name="grey">
-        <color rgba="0.5 0.5 0.5 1.0"/>
-      </material>
+        <origin xyz="0.48 0.52 0" rpy="0 ${pi/2} 0"/>
+        <geometry><cylinder radius="0.085" length="0.86"/></geometry>
+        <material name="hydraulic_body"/>
+      </visual>
+      <visual>
+        <origin xyz="0.48 -0.52 0" rpy="0 ${pi/2} 0"/>
+        <geometry><cylinder radius="0.085" length="0.86"/></geometry>
+        <material name="hydraulic_body"/>
+      </visual>
+      <visual>
+        <origin xyz="1.12 0.52 0" rpy="0 ${pi/2} 0"/>
+        <geometry><cylinder radius="0.045" length="0.55"/></geometry>
+        <material name="chrome"/>
+      </visual>
+      <visual>
+        <origin xyz="1.12 -0.52 0" rpy="0 ${pi/2} 0"/>
+        <geometry><cylinder radius="0.045" length="0.55"/></geometry>
+        <material name="chrome"/>
       </visual>
     </link>
 
@@ -88,9 +127,7 @@
         <geometry>
           <box size="${bucket_length} ${bucket_width} 0.12"/>
         </geometry>
-        <material name="dark_grey">
-        <color rgba="0.3 0.3 0.3 1.0"/>
-      </material>
+        <material name="bucket_steel"/>
       </visual>
       <visual>
         <!-- 铲斗背板 -->
@@ -98,29 +135,35 @@
         <geometry>
           <box size="0.16 ${bucket_width} ${bucket_height}"/>
         </geometry>
-        <material name="dark_grey">
-        <color rgba="0.3 0.3 0.3 1.0"/>
-      </material>
+        <material name="bucket_steel"/>
       </visual>
       <visual>
-        <!-- 左侧板 -->
-        <origin xyz="${bucket_length/2} ${bucket_width/2 - 0.06} -0.05" rpy="0 0 0"/>
-        <geometry>
-          <box size="${bucket_length} 0.12 ${bucket_height}"/>
-        </geometry>
-        <material name="dark_grey">
-        <color rgba="0.3 0.3 0.3 1.0"/>
-      </material>
+        <!-- Left lower side plate; the diagonal rail below gives it a bucket profile. -->
+        <origin xyz="${bucket_length/2} ${bucket_width/2 - 0.06} -0.27" rpy="0 0 0"/>
+        <geometry><box size="${bucket_length} 0.12 0.36"/></geometry>
+        <material name="construction_yellow"/>
       </visual>
       <visual>
-        <!-- 右侧板 -->
-        <origin xyz="${bucket_length/2} ${-bucket_width/2 + 0.06} -0.05" rpy="0 0 0"/>
-        <geometry>
-          <box size="${bucket_length} 0.12 ${bucket_height}"/>
-        </geometry>
-        <material name="dark_grey">
-        <color rgba="0.3 0.3 0.3 1.0"/>
-        </material>
+        <!-- Right lower side plate. -->
+        <origin xyz="${bucket_length/2} ${-bucket_width/2 + 0.06} -0.27" rpy="0 0 0"/>
+        <geometry><box size="${bucket_length} 0.12 0.36"/></geometry>
+        <material name="construction_yellow"/>
+      </visual>
+      <visual>
+        <origin xyz="0.72 ${bucket_width/2 - 0.055} 0.10" rpy="0 0.32 0"/>
+        <geometry><box size="1.36 0.13 0.14"/></geometry>
+        <material name="construction_yellow"/>
+      </visual>
+      <visual>
+        <origin xyz="0.72 ${-bucket_width/2 + 0.055} 0.10" rpy="0 0.32 0"/>
+        <geometry><box size="1.36 0.13 0.14"/></geometry>
+        <material name="construction_yellow"/>
+      </visual>
+      <visual>
+        <!-- Sloped inner back sheet improves the open-bucket silhouette. -->
+        <origin xyz="0.28 0 0.08" rpy="0 -0.48 0"/>
+        <geometry><box size="0.72 ${bucket_width-0.18} 0.08"/></geometry>
+        <material name="bucket_steel"/>
       </visual>
       <visual>
         <!-- 低矮切削刃/前唇：抑制球状物在收斗阶段直接滚出。 -->
@@ -128,9 +171,7 @@
         <geometry>
           <box size="0.10 ${bucket_width} ${bucket_lip_height}"/>
         </geometry>
-        <material name="dark_grey">
-        <color rgba="0.3 0.3 0.3 1.0"/>
-      </material>
+        <material name="wear_steel"/>
       </visual>
       <xacro:if value="${bucket_cutting_edge_length > 0}">
         <visual>
@@ -140,9 +181,7 @@
           <geometry>
             <box size="${bucket_cutting_edge_length} ${bucket_width} ${bucket_cutting_edge_thickness}"/>
           </geometry>
-          <material name="dark_grey">
-            <color rgba="0.3 0.3 0.3 1.0"/>
-          </material>
+          <material name="wear_steel"/>
         </visual>
       </xacro:if>
       <collision>
@@ -196,16 +235,17 @@
       <dynamics damping="300.0" friction="150.0"/>
     </joint>
 
-    <!-- 翻斗液压缸外观（简化） -->
+    <!-- Bucket curl cylinder and polished rod. -->
     <link name="bucket_cylinder_link">
       <visual>
-        <origin xyz="0.4 0 0" rpy="0 0 0"/>
-        <geometry>
-          <cylinder radius="0.06" length="0.8"/>
-        </geometry>
-        <material name="grey">
-        <color rgba="0.5 0.5 0.5 1.0"/>
-      </material>
+        <origin xyz="0.28 0 0" rpy="0 ${pi/2} 0"/>
+        <geometry><cylinder radius="0.070" length="0.58"/></geometry>
+        <material name="hydraulic_body"/>
+      </visual>
+      <visual>
+        <origin xyz="0.72 0 0" rpy="0 ${pi/2} 0"/>
+        <geometry><cylinder radius="0.038" length="0.38"/></geometry>
+        <material name="chrome"/>
       </visual>
     </link>
 

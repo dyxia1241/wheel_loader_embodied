@@ -3,15 +3,31 @@
 
   <!-- 常用颜色定义 -->
   <material name="yellow">
-    <color rgba="0.95 0.75 0.05 1.0"/>
+    <color rgba="0.96 0.64 0.02 1.0"/>
+  </material>
+
+  <material name="construction_yellow">
+    <color rgba="0.98 0.70 0.03 1.0"/>
   </material>
 
   <material name="dark_yellow">
-    <color rgba="0.85 0.65 0.05 1.0"/>
+    <color rgba="0.78 0.43 0.015 1.0"/>
   </material>
 
   <material name="black">
-    <color rgba="0.1 0.1 0.1 1.0"/>
+    <color rgba="0.035 0.042 0.048 1.0"/>
+  </material>
+
+  <material name="tire_black">
+    <color rgba="0.018 0.022 0.025 1.0"/>
+  </material>
+
+  <material name="graphite">
+    <color rgba="0.10 0.12 0.13 1.0"/>
+  </material>
+
+  <material name="wheel_rim">
+    <color rgba="0.54 0.57 0.57 1.0"/>
   </material>
 
   <material name="dark_grey">
@@ -32,6 +48,38 @@
 
   <material name="glass">
     <color rgba="0.5 0.7 0.9 0.6"/>
+  </material>
+
+  <material name="smoked_glass">
+    <color rgba="0.075 0.17 0.21 0.72"/>
+  </material>
+
+  <material name="hydraulic_body">
+    <color rgba="0.16 0.18 0.19 1.0"/>
+  </material>
+
+  <material name="chrome">
+    <color rgba="0.76 0.79 0.80 1.0"/>
+  </material>
+
+  <material name="bucket_steel">
+    <color rgba="0.20 0.23 0.24 1.0"/>
+  </material>
+
+  <material name="wear_steel">
+    <color rgba="0.45 0.47 0.46 1.0"/>
+  </material>
+
+  <material name="lamp_white">
+    <color rgba="0.93 0.91 0.72 1.0"/>
+  </material>
+
+  <material name="amber">
+    <color rgba="1.0 0.38 0.02 0.92"/>
+  </material>
+
+  <material name="signal_red">
+    <color rgba="0.75 0.025 0.015 1.0"/>
   </material>
 
   <material name="red">

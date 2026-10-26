@@ -1,0 +1,248 @@
+"""CPU-only tests for the V4.1 hopper LeRobot contract and staging gate."""
+
+from __future__ import annotations
+
+import json
+import sys
+import tempfile
+import unittest
+from pathlib import Path
+from types import SimpleNamespace
+
+import numpy as np
+from PIL import Image
+
+
+PROJECT_ROOT = Path(__file__).resolve().parents[2]
+sys.path.insert(0, str(PROJECT_ROOT / "isaaclab"))
+
+from lerobot_bridge import (  # noqa: E402
+    HOPPER_ACTION_NAMES,
+    HOPPER_CANARY_EPISODES,
+    HOPPER_CANARY_PLAN_SCHEMA,
+    HOPPER_CANARY_V1_RANGES,
+    HOPPER_DEPLOYABLE_STATE_NAMES,
+    HOPPER_STAGING_SCHEMA,
+    apply_hopper_episode_randomization,
+    build_hopper_episode_randomization,
+    build_hopper_dataset_contract,
+    extract_hopper_deployable_state,
+    hopper_canary_profile_contract,
+    load_hopper_canary_plan,
+    load_hopper_staged_episode,
+    sha256_file,
+    sha256_tree,
+    validate_hopper_dataset_contract,
+    validate_hopper_episode_randomization,
+)
+from lerobot_bridge.contract import canonical_json_sha256  # noqa: E402
+from lerobot_bridge.hopper_staging import HOPPER_ARRAY_SPECS  # noqa: E402
+
+
+def camera_contract() -> dict:
+    value = {
+        "schema": "wheel_loader_hopper_policy_camera_v4_1",
+        "observation": {
+            "state_shape": [23],
+            "rgb_shape_nhwc": [240, 320, 3],
+        },
+    }
+    value["sha256"] = canonical_json_sha256(value)
+    return value
+
+
+def dataset_contract(task_contract_sha256: str = "b" * 64) -> dict:
+    return build_hopper_dataset_contract(
+        task_id="test-hopper-task",
+        task_contract_sha256=task_contract_sha256,
+        camera_contract=camera_contract(),
+        robot_usd_sha256="c" * 64,
+        payload_usd_sha256="d" * 64,
+    )
+
+
+def create_staging(root: Path) -> None:
+    samples = 3
+    frames = root / "frames"
+    frames.mkdir(parents=True)
+    for index in range(samples):
+        image = np.full((240, 320, 3), 70 + index, dtype=np.uint8)
+        Image.fromarray(image, mode="RGB").save(frames / f"frame_{index:06d}.png")
+
+    arrays = {
+        key: np.zeros((samples, *trailing_shape), dtype=dtype)
+        for key, (dtype, trailing_shape) in HOPPER_ARRAY_SPECS.items()
+    }
+    arrays["sim_timestamp_s"] = np.arange(samples, dtype=np.float32) / 15.0
+    arrays["camera_frame"] = np.arange(10, 10 + samples, dtype=np.int64)
+    arrays["action_repeat"] = np.asarray((2, 2, 1), dtype=np.int64)
+    arrays["hopper_clearance"][:] = np.float32(0.75)
+    arrays["delivered_count"][-1] = 2
+    arrays["done"][-1] = True
+    arrays["success"][-1] = True
+    arrays_path = root / "episode.npz"
+    np.savez_compressed(arrays_path, **arrays)
+
+    task_contract = {"schema": "test_hopper_task"}
+    task_contract["sha256"] = canonical_json_sha256(task_contract)
+    contract = dataset_contract(task_contract["sha256"])
+    tree_digest, count, size = sha256_tree(frames)
+    manifest = {
+        "schema": HOPPER_STAGING_SCHEMA,
+        "status": "complete",
+        "samples": samples,
+        "control_steps": 5,
+        "dataset_contract": contract,
+        "dataset_contract_sha256": contract["sha256"],
+        "task_contract": task_contract,
+        "task_contract_sha256": task_contract["sha256"],
+        "artifacts": {
+            "episode_npz": {"sha256": sha256_file(arrays_path)},
+            "frames": {"sha256": tree_digest, "count": count, "bytes": size},
+        },
+    }
+    (root / "manifest.json").write_text(json.dumps(manifest), encoding="utf-8")
+
+
+class HopperLeRobotContractTest(unittest.TestCase):
+    def test_actor_projection_and_model_inputs(self) -> None:
+        state = np.arange(156, dtype=np.float32)
+        projected = extract_hopper_deployable_state(state)
+        np.testing.assert_array_equal(projected, np.arange(3, 26, dtype=np.float32))
+
+        contract = dataset_contract()
+        validate_hopper_dataset_contract(contract)
+        self.assertEqual(len(HOPPER_DEPLOYABLE_STATE_NAMES), 23)
+        self.assertEqual(len(HOPPER_ACTION_NAMES), 4)
+        self.assertEqual(contract["features"]["observation.state"]["shape"], [23])
+        self.assertEqual(contract["features"]["action"]["shape"], [4])
+        self.assertNotIn("sim.privileged_state", contract["training_inputs"])
+
+    def test_contract_hash_rejects_semantic_mutation(self) -> None:
+        contract = dataset_contract()
+        contract["fps"] = 30
+        with self.assertRaisesRegex(ValueError, "SHA-256"):
+            validate_hopper_dataset_contract(contract)
+        contract["sha256"] = canonical_json_sha256(
+            {key: value for key, value in contract.items() if key != "sha256"}
+        )
+        with self.assertRaisesRegex(ValueError, "timing contract"):
+            validate_hopper_dataset_contract(contract)
+
+
+class HopperStagingValidationTest(unittest.TestCase):
+    def test_complete_staging_round_trip(self) -> None:
+        with tempfile.TemporaryDirectory() as temp_dir:
+            root = Path(temp_dir)
+            create_staging(root)
+            manifest, arrays = load_hopper_staged_episode(root)
+            self.assertEqual(manifest["samples"], 3)
+            self.assertEqual(arrays["observation_state"].shape, (3, 23))
+            self.assertEqual(arrays["action"].shape, (3, 4))
+
+    def test_duplicate_camera_frame_is_rejected(self) -> None:
+        with tempfile.TemporaryDirectory() as temp_dir:
+            root = Path(temp_dir)
+            create_staging(root)
+            arrays_path = root / "episode.npz"
+            with np.load(arrays_path, allow_pickle=False) as archive:
+                arrays = {key: np.asarray(archive[key]) for key in archive.files}
+            arrays["camera_frame"][1] = arrays["camera_frame"][0]
+            np.savez_compressed(arrays_path, **arrays)
+            manifest = json.loads((root / "manifest.json").read_text(encoding="utf-8"))
+            manifest["artifacts"]["episode_npz"]["sha256"] = sha256_file(
+                arrays_path
+            )
+            (root / "manifest.json").write_text(json.dumps(manifest), encoding="utf-8")
+            with self.assertRaisesRegex(ValueError, "strictly increasing"):
+                load_hopper_staged_episode(root)
+
+
+def midpoint_parameters() -> dict[str, float]:
+    return {
+        name: 0.5 * (minimum + maximum)
+        for name, (minimum, maximum) in HOPPER_CANARY_V1_RANGES.items()
+    }
+
+
+class HopperRandomizationTest(unittest.TestCase):
+    def test_spec_is_reproducible_and_applies_to_cfg(self) -> None:
+        parameters = midpoint_parameters()
+        spec = build_hopper_episode_randomization(
+            episode_index=1,
+            seed=143,
+            parameters=parameters,
+        )
+        duplicate = build_hopper_episode_randomization(
+            episode_index=1,
+            seed=143,
+            parameters=parameters,
+        )
+        self.assertEqual(spec, duplicate)
+        self.assertEqual(validate_hopper_episode_randomization(spec), spec["sha256"])
+
+        cfg = SimpleNamespace(
+            pile_xy_jitter=(1.0, 1.0),
+            scene=SimpleNamespace(
+                dome_light=SimpleNamespace(spawn=SimpleNamespace(intensity=100.0)),
+                key_light=SimpleNamespace(spawn=SimpleNamespace(intensity=200.0)),
+            ),
+        )
+        apply_hopper_episode_randomization(cfg, spec)
+        self.assertEqual(cfg.pile_xy_jitter, (0.0, 0.0))
+        self.assertEqual(cfg.pile_xy_offset, (-0.02, 0.0))
+        self.assertEqual(cfg.initial_boom_offset_rad, 0.0)
+        self.assertEqual(cfg.initial_bucket_offset_rad, 0.0)
+        self.assertEqual(cfg.scene.dome_light.spawn.intensity, 100.0)
+        self.assertEqual(cfg.scene.key_light.spawn.intensity, 200.0)
+
+    def test_out_of_range_parameter_is_rejected(self) -> None:
+        parameters = midpoint_parameters()
+        parameters["pile_offset_y_m"] = 0.026
+        with self.assertRaisesRegex(ValueError, "outside"):
+            build_hopper_episode_randomization(
+                episode_index=0,
+                seed=142,
+                parameters=parameters,
+            )
+
+    def test_three_episode_plan_round_trip(self) -> None:
+        with tempfile.TemporaryDirectory() as temp_dir:
+            root = Path(temp_dir)
+            episodes = []
+            for index in range(HOPPER_CANARY_EPISODES):
+                spec = build_hopper_episode_randomization(
+                    episode_index=index,
+                    seed=142 + index,
+                    parameters=midpoint_parameters(),
+                )
+                filename = f"episode_{index:03d}.json"
+                (root / filename).write_text(json.dumps(spec), encoding="utf-8")
+                episodes.append(
+                    {
+                        "episode_index": index,
+                        "seed": spec["seed"],
+                        "split": "canary",
+                        "probe": f"probe_{index}",
+                        "spec_file": filename,
+                        "sha256": spec["sha256"],
+                    }
+                )
+            plan = {
+                "schema": HOPPER_CANARY_PLAN_SCHEMA,
+                "profile": hopper_canary_profile_contract(),
+                "count": HOPPER_CANARY_EPISODES,
+                "seed_start": 142,
+                "split_counts": {"canary": HOPPER_CANARY_EPISODES},
+                "episodes": episodes,
+            }
+            plan["sha256"] = canonical_json_sha256(plan)
+            path = root / "plan.json"
+            path.write_text(json.dumps(plan), encoding="utf-8")
+            loaded, specs = load_hopper_canary_plan(path)
+            self.assertEqual(loaded, plan)
+            self.assertEqual([spec["seed"] for spec in specs], [142, 143, 144])
+
+
+if __name__ == "__main__":
+    unittest.main()
