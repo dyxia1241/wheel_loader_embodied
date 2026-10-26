@@ -9,6 +9,8 @@ LEROBOT_ENV="${LEROBOT_ENV:-$MANIP_ROOT/env_lerobot}"
 SEED_START="${HOPPER_FORMAL_SEED_START:-4200}"
 MAX_CONTROL_STEPS="${HOPPER_FORMAL_MAX_CONTROL_STEPS:-1350}"
 RESUME="${HOPPER_FORMAL_RESUME:-1}"
+START_INDEX="${HOPPER_FORMAL_START_INDEX:-0}"
+END_INDEX="${HOPPER_FORMAL_END_INDEX:-30}"
 PLAN_DIR="${HOPPER_FORMAL_PLAN_DIR:-$PROJECT_ROOT/isaaclab/data/lerobot_plans/hopper_formal_v2_30}"
 STAGING_ROOT="${HOPPER_FORMAL_STAGING_ROOT:-$PROJECT_ROOT/isaaclab/data/lerobot_staging/hopper_formal_v2_30}"
 DATASET_DIR="${HOPPER_FORMAL_DATASET_DIR:-$PROJECT_ROOT/isaaclab/data/lerobot/wheel_loader_hopper_rgb_formal_v2_30}"
@@ -22,12 +24,19 @@ if [[ ! -x "$ISAACLAB_ENV/bin/python" || ! -x "$LEROBOT_ENV/bin/python" ]]; then
   printf 'Missing isolated Isaac Lab or LeRobot environment.\n' >&2
   exit 1
 fi
-if [[ ! "$SEED_START" =~ ^[0-9]+$ ]] || [[ ! "$MAX_CONTROL_STEPS" =~ ^[0-9]+$ ]]; then
-  printf 'Hopper formal seed and step limit must be non-negative integers.\n' >&2
+if [[ ! "$SEED_START" =~ ^[0-9]+$ ]] || \
+  [[ ! "$MAX_CONTROL_STEPS" =~ ^[0-9]+$ ]] || \
+  [[ ! "$START_INDEX" =~ ^[0-9]+$ ]] || [[ ! "$END_INDEX" =~ ^[0-9]+$ ]]; then
+  printf 'Hopper formal seed, step limit, and index bounds must be non-negative integers.\n' >&2
   exit 2
 fi
 if (( MAX_CONTROL_STEPS < 900 || MAX_CONTROL_STEPS > 1350 )); then
   printf 'HOPPER_FORMAL_MAX_CONTROL_STEPS must be between 900 and 1350.\n' >&2
+  exit 2
+fi
+if (( START_INDEX >= END_INDEX || END_INDEX > EPISODE_COUNT )); then
+  printf 'Formal episode bounds must satisfy 0 <= start < end <= %s.\n' \
+    "$EPISODE_COUNT" >&2
   exit 2
 fi
 if ! git -C "$PROJECT_ROOT" diff --quiet -- || \
@@ -63,7 +72,7 @@ cleanup() {
 }
 trap cleanup EXIT INT TERM
 
-for (( episode_index=0; episode_index<EPISODE_COUNT; episode_index++ )); do
+for (( episode_index=START_INDEX; episode_index<END_INDEX; episode_index++ )); do
   episode_name="$(printf 'episode_%03d' "$episode_index")"
   spec_path="$PLAN_DIR/$episode_name.json"
   staging_dir="$STAGING_ROOT/$episode_name"
@@ -206,6 +215,11 @@ PY
   printf 'HOPPER_FORMAL_EPISODE_PASS episode=%s seed=%s peak_collection_gpu_mib=%s\n' \
     "$episode_index" "$episode_seed" "$peak_gpu_used_mib"
 done
+
+if (( END_INDEX < EPISODE_COUNT )); then
+  printf 'HOPPER_FORMAL_PARTIAL_PASS start=%s end=%s\n' "$START_INDEX" "$END_INDEX"
+  exit 0
+fi
 
 export CUDA_VISIBLE_DEVICES=""
 export OMP_NUM_THREADS="${OMP_NUM_THREADS:-2}"
