@@ -45,6 +45,7 @@ from .hopper_randomization import (
     build_hopper_episode_randomization,
     hopper_canary_profile_contract,
     hopper_formal_profile_contract,
+    hopper_profile_contract,
     validate_hopper_episode_randomization,
 )
 from .hopper_plan import (
@@ -105,6 +106,7 @@ __all__ = [
     "build_hopper_episode_randomization",
     "hopper_canary_profile_contract",
     "hopper_formal_profile_contract",
+    "hopper_profile_contract",
     "load_hopper_collection_plan",
     "load_hopper_canary_plan",
     "load_hopper_formal_plan",

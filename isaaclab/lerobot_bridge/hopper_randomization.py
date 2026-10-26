@@ -65,7 +65,7 @@ HOPPER_CANARY_V1_PROFILE["sha256"] = canonical_json_sha256(
 HOPPER_FORMAL_V1_PROFILE: dict[str, Any] = {
     "schema": HOPPER_RANDOMIZATION_PROFILE_SCHEMA,
     "name": "hopper_formal_v1",
-    "sampling": "deterministic_latin_hypercube_bin_centers_30",
+    "sampling": "axis_stratified_physics_plus_latin_hypercube_lighting_30",
     "parameters": {
         name: {"minimum": bounds[0], "maximum": bounds[1]}
         for name, bounds in HOPPER_FORMAL_V1_RANGES.items()
@@ -101,6 +101,12 @@ def hopper_canary_profile_contract() -> dict[str, Any]:
 
 def hopper_formal_profile_contract() -> dict[str, Any]:
     return deepcopy(HOPPER_FORMAL_V1_PROFILE)
+
+
+def hopper_profile_contract(profile: str) -> dict[str, Any]:
+    if profile not in HOPPER_RANDOMIZATION_PROFILES:
+        raise ValueError(f"Unsupported hopper randomization profile: {profile}.")
+    return deepcopy(HOPPER_RANDOMIZATION_PROFILES[profile][0])
 
 
 def build_hopper_episode_randomization(
@@ -204,5 +210,6 @@ __all__ = [
     "build_hopper_episode_randomization",
     "hopper_canary_profile_contract",
     "hopper_formal_profile_contract",
+    "hopper_profile_contract",
     "validate_hopper_episode_randomization",
 ]

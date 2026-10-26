@@ -302,10 +302,15 @@ def main() -> None:
         name: (float(bounds["minimum"]), float(bounds["maximum"]))
         for name, bounds in plan["profile"]["parameters"].items()
     }
-    required_unique_values = episode_count if formal else 2
+    planned_unique_values = plan.get("sampling", {}).get(
+        "minimum_unique_values", {}
+    )
     for name, (minimum, maximum) in profile_ranges.items():
         values = np.asarray(
             [spec["parameters"][name] for spec in specs], dtype=np.float64
+        )
+        required_unique_values = (
+            int(planned_unique_values.get(name, 2)) if formal else 2
         )
         if len(np.unique(values)) < required_unique_values:
             raise ValueError(f"Hopper parameter {name} lacks planned coverage.")

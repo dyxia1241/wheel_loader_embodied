@@ -48,7 +48,7 @@ from lerobot_bridge import (  # noqa: E402
     apply_hopper_episode_randomization,
     build_hopper_dataset_contract,
     extract_hopper_deployable_state,
-    hopper_canary_profile_contract,
+    hopper_profile_contract,
     sha256_file,
     sha256_tree,
     validate_hopper_episode_randomization,
@@ -161,7 +161,9 @@ def build_task_contract(
         "asset_digest": asset_digest(),
     }
     if episode_spec is not None:
-        contract["randomization_profile"] = hopper_canary_profile_contract()
+        contract["randomization_profile"] = hopper_profile_contract(
+            episode_spec["profile"]
+        )
     contract["sha256"] = canonical_json_sha256(contract)
     return contract
 
