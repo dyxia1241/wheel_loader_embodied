@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Validate the three-episode randomized hopper LeRobot dataset without training."""
+"""Validate a randomized hopper LeRobot batch dataset without training."""
 
 from __future__ import annotations
 
@@ -22,11 +22,10 @@ sys.path.insert(0, str(PROJECT_ROOT / "isaaclab"))
 
 from lerobot_bridge import (  # noqa: E402
     HOPPER_ACTION_NAMES,
-    HOPPER_CANARY_EPISODES,
-    HOPPER_CANARY_V1_RANGES,
     HOPPER_DATASET_FPS,
+    HOPPER_FORMAL_PLAN_SCHEMA,
     HOPPER_TASK_PROMPT,
-    load_hopper_canary_plan,
+    load_hopper_collection_plan,
     load_hopper_staged_episode,
     sha256_file,
     sha256_tree,
@@ -37,6 +36,8 @@ from lerobot_bridge.contract import LEROBOT_PIN  # noqa: E402
 from lerobot_bridge.hopper_contract import (  # noqa: E402
     HOPPER_CANARY_CONVERSION_REPORT_SCHEMA,
     HOPPER_CANARY_VALIDATION_REPORT_SCHEMA,
+    HOPPER_FORMAL_CONVERSION_REPORT_SCHEMA,
+    HOPPER_FORMAL_VALIDATION_REPORT_SCHEMA,
     HOPPER_IMAGE_KEY,
 )
 from lerobot.datasets.lerobot_dataset import LeRobotDataset  # noqa: E402
@@ -82,7 +83,19 @@ def main() -> None:
         raise RuntimeError(f"Expected lerobot {LEROBOT_PIN}, found {installed_version}.")
 
     plan_path = args.plan.resolve()
-    plan, specs = load_hopper_canary_plan(plan_path)
+    plan, specs = load_hopper_collection_plan(plan_path)
+    episode_count = int(plan["count"])
+    formal = plan["schema"] == HOPPER_FORMAL_PLAN_SCHEMA
+    expected_conversion_schema = (
+        HOPPER_FORMAL_CONVERSION_REPORT_SCHEMA
+        if formal
+        else HOPPER_CANARY_CONVERSION_REPORT_SCHEMA
+    )
+    validation_schema = (
+        HOPPER_FORMAL_VALIDATION_REPORT_SCHEMA
+        if formal
+        else HOPPER_CANARY_VALIDATION_REPORT_SCHEMA
+    )
     staging_root = args.staging_root.resolve()
     staging_dirs = [
         staging_root / f"episode_{index:03d}" for index in range(plan["count"])
@@ -97,14 +110,21 @@ def main() -> None:
     dataset_dir = args.dataset_dir.resolve()
     conversion = load_json(args.conversion_report)
     if (
-        conversion.get("schema") != HOPPER_CANARY_CONVERSION_REPORT_SCHEMA
+        conversion.get("schema") != expected_conversion_schema
         or conversion.get("status") != "passed"
     ):
-        raise ValueError("Hopper canary conversion report did not pass.")
+        raise ValueError("Hopper batch conversion report did not pass.")
     if Path(conversion["dataset_dir"]).resolve() != dataset_dir:
         raise ValueError("Hopper conversion report points to a different dataset.")
     if conversion.get("randomization_plan_sha256") != plan["sha256"]:
-        raise ValueError("Hopper conversion report has a different canary plan.")
+        raise ValueError("Hopper conversion report has a different collection plan.")
+    if formal and conversion.get("split_counts") != plan["split_counts"]:
+        raise ValueError("Hopper conversion report has different split counts.")
+    if not formal and conversion.get("split_counts") not in (
+        None,
+        plan["split_counts"],
+    ):
+        raise ValueError("Hopper conversion report has different split counts.")
     tree_sha256, file_count, dataset_bytes = sha256_tree(dataset_dir)
     if (
         tree_sha256 != conversion.get("dataset_tree_sha256")
@@ -114,6 +134,13 @@ def main() -> None:
         raise ValueError("Hopper LeRobot dataset changed after conversion.")
 
     contract_record = load_json(dataset_dir / "meta" / "wheel_loader_contract.json")
+    expected_metadata_schema = (
+        "wheel_loader_hopper_lerobot_formal_metadata_v1"
+        if formal
+        else "wheel_loader_hopper_lerobot_canary_metadata_v1"
+    )
+    if contract_record.get("schema") != expected_metadata_schema:
+        raise ValueError("Hopper metadata schema differs from its plan.")
     contract = contract_record["dataset_contract"]
     validate_hopper_dataset_contract(contract)
     if contract["sha256"] != manifests[0]["dataset_contract_sha256"]:
@@ -121,13 +148,18 @@ def main() -> None:
     if contract_record.get("randomization_plan") != plan:
         raise ValueError("Hopper metadata has a different randomization plan.")
     records = contract_record.get("staging_episodes", [])
-    if len(records) != HOPPER_CANARY_EPISODES:
+    if len(records) != episode_count:
         raise ValueError("Hopper metadata has the wrong staging count.")
     for index, (record, staging_dir, spec) in enumerate(
         zip(records, staging_dirs, specs, strict=True)
     ):
         if (
             record.get("episode_index") != index
+            or (formal and record.get("split") != spec["split"])
+            or (
+                not formal
+                and record.get("split") not in (None, spec["split"])
+            )
             or record.get("randomization_sha256") != spec["sha256"]
             or record.get("staging_manifest_sha256")
             != sha256_file(staging_dir / "manifest.json")
@@ -144,7 +176,7 @@ def main() -> None:
     total_frames = sum(sample_counts)
     if (
         len(dataset) != total_frames
-        or dataset.num_episodes != HOPPER_CANARY_EPISODES
+        or dataset.num_episodes != episode_count
         or dataset.fps != HOPPER_DATASET_FPS
     ):
         raise ValueError("Hopper LeRobot episode/frame/fps metadata is inconsistent.")
@@ -222,7 +254,7 @@ def main() -> None:
             raise ValueError("LeRobot could not decode a hopper episode boundary frame.")
 
     episode_records = [
-        dataset.meta.episodes[index] for index in range(HOPPER_CANARY_EPISODES)
+        dataset.meta.episodes[index] for index in range(episode_count)
     ]
     expected_frames_by_file = validate_episode_video_index(
         episode_records,
@@ -266,12 +298,17 @@ def main() -> None:
         decoded_total += decoded
 
     parameter_coverage: dict[str, dict[str, float | int]] = {}
-    for name, (minimum, maximum) in HOPPER_CANARY_V1_RANGES.items():
+    profile_ranges = {
+        name: (float(bounds["minimum"]), float(bounds["maximum"]))
+        for name, bounds in plan["profile"]["parameters"].items()
+    }
+    required_unique_values = episode_count if formal else 2
+    for name, (minimum, maximum) in profile_ranges.items():
         values = np.asarray(
             [spec["parameters"][name] for spec in specs], dtype=np.float64
         )
-        if len(np.unique(values)) < 2:
-            raise ValueError(f"Hopper canary parameter {name} did not vary.")
+        if len(np.unique(values)) < required_unique_values:
+            raise ValueError(f"Hopper parameter {name} lacks planned coverage.")
         parameter_coverage[name] = {
             "profile_minimum": minimum,
             "profile_maximum": maximum,
@@ -284,10 +321,11 @@ def main() -> None:
     frame_tree_digests = {
         manifest["artifacts"]["frames"]["sha256"] for manifest in manifests
     }
-    if len(action_digests) < 2:
-        raise ValueError("Hopper canary actions lack trajectory diversity.")
-    if len(frame_tree_digests) != HOPPER_CANARY_EPISODES:
-        raise ValueError("Hopper canary RGB episodes are not visually distinct.")
+    minimum_action_trajectories = 10 if formal else 2
+    if len(action_digests) < minimum_action_trajectories:
+        raise ValueError("Hopper actions lack trajectory diversity.")
+    if len(frame_tree_digests) != episode_count:
+        raise ValueError("Hopper RGB episodes are not visually distinct.")
     delivered_counts = [int(manifest["delivered_count"]) for manifest in manifests]
     clearances = [
         float(manifest["minimum_hopper_clearance_m"]) for manifest in manifests
@@ -301,20 +339,25 @@ def main() -> None:
         for manifest in manifests
     ]
     if min(delivered_counts) < 2 or min(clearances) < 0.30:
-        raise ValueError("Hopper canary task or clearance gate failed.")
+        raise ValueError("Hopper task or clearance gate failed.")
     if peak_gpu >= 18000 or min(available_memory) <= 4.0:
-        raise ValueError("Hopper canary resource gate failed.")
+        raise ValueError("Hopper resource gate failed.")
+
+    successful_episodes = sum(bool(item["success"]) for item in manifests)
+    if successful_episodes != episode_count:
+        raise ValueError("Hopper formal dataset contains an unsuccessful episode.")
 
     report = {
-        "schema": HOPPER_CANARY_VALIDATION_REPORT_SCHEMA,
+        "schema": validation_schema,
         "status": "passed",
         "repo_id": conversion["repo_id"],
         "lerobot_version": installed_version,
         "dataset_dir": str(dataset_dir),
         "dataset_contract_sha256": contract["sha256"],
         "randomization_plan_sha256": plan["sha256"],
-        "episodes": HOPPER_CANARY_EPISODES,
-        "successful_episodes": sum(bool(item["success"]) for item in manifests),
+        "episodes": episode_count,
+        "successful_episodes": successful_episodes,
+        "split_counts": plan["split_counts"],
         "frames": total_frames,
         "frames_per_episode": sample_counts,
         "fps": HOPPER_DATASET_FPS,
@@ -346,7 +389,8 @@ def main() -> None:
         "wall_seconds": round(time.perf_counter() - started, 3),
     }
     write_json(args.report, report)
-    print("HOPPER_CANARY_VALIDATION_PASS " + json.dumps(report, ensure_ascii=False))
+    label = "HOPPER_FORMAL_VALIDATION_PASS" if formal else "HOPPER_CANARY_VALIDATION_PASS"
+    print(label + " " + json.dumps(report, ensure_ascii=False))
 
 
 if __name__ == "__main__":

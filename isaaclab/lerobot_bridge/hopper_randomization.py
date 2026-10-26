@@ -1,4 +1,4 @@
-"""Versioned, conservative randomization for the V4.1 hopper canary gate."""
+"""Versioned, conservative randomization for V4.1 hopper data collection."""
 
 from __future__ import annotations
 
@@ -23,6 +23,31 @@ HOPPER_CANARY_V1_RANGES: dict[str, tuple[float, float]] = {
     "key_light_scale": (0.90, 1.10),
 }
 
+# The formal data gate deliberately uses the half-amplitude envelope that passed
+# the canary in both perturbation directions. The rejected full opposite corner
+# therefore cannot silently enter the 30-episode dataset.
+HOPPER_FORMAL_V1_RANGES: dict[str, tuple[float, float]] = {
+    "pile_offset_x_m": (-0.03, -0.01),
+    "pile_offset_y_m": (-0.0125, 0.0125),
+    "layer_0_y_offset_m": (-0.004, 0.004),
+    "layer_1_y_offset_m": (-0.004, 0.004),
+    "layer_2_y_offset_m": (-0.004, 0.004),
+    "initial_boom_offset_rad": (-0.002, 0.002),
+    "initial_bucket_offset_rad": (-0.004, 0.004),
+    "dome_light_scale": (0.95, 1.05),
+    "key_light_scale": (0.95, 1.05),
+}
+
+HOPPER_FIXED_CONTRACT: dict[str, Any] = {
+    "hopper_pose_and_geometry": True,
+    "camera_intrinsics_and_extrinsics": True,
+    "cube_size_mass_and_friction": True,
+    "loader_root_pose": True,
+    "expert_policy_and_action_ranges": True,
+    "num_envs": 1,
+    "camera_count": 1,
+}
+
 HOPPER_CANARY_V1_PROFILE: dict[str, Any] = {
     "schema": HOPPER_RANDOMIZATION_PROFILE_SCHEMA,
     "name": "hopper_canary_v1",
@@ -31,23 +56,51 @@ HOPPER_CANARY_V1_PROFILE: dict[str, Any] = {
         name: {"minimum": bounds[0], "maximum": bounds[1]}
         for name, bounds in HOPPER_CANARY_V1_RANGES.items()
     },
-    "fixed": {
-        "hopper_pose_and_geometry": True,
-        "camera_intrinsics_and_extrinsics": True,
-        "cube_size_mass_and_friction": True,
-        "loader_root_pose": True,
-        "expert_policy_and_action_ranges": True,
-        "num_envs": 1,
-        "camera_count": 1,
-    },
+    "fixed": deepcopy(HOPPER_FIXED_CONTRACT),
 }
 HOPPER_CANARY_V1_PROFILE["sha256"] = canonical_json_sha256(
     HOPPER_CANARY_V1_PROFILE
 )
 
+HOPPER_FORMAL_V1_PROFILE: dict[str, Any] = {
+    "schema": HOPPER_RANDOMIZATION_PROFILE_SCHEMA,
+    "name": "hopper_formal_v1",
+    "sampling": "deterministic_latin_hypercube_bin_centers_30",
+    "parameters": {
+        name: {"minimum": bounds[0], "maximum": bounds[1]}
+        for name, bounds in HOPPER_FORMAL_V1_RANGES.items()
+    },
+    "fixed": deepcopy(HOPPER_FIXED_CONTRACT),
+    "derived_from": {
+        "profile": "hopper_canary_v1",
+        "accepted_envelope": "half_amplitude",
+        "rejected_region_excluded": "opposite_full_corner",
+    },
+}
+HOPPER_FORMAL_V1_PROFILE["sha256"] = canonical_json_sha256(
+    HOPPER_FORMAL_V1_PROFILE
+)
+
+HOPPER_RANDOMIZATION_PROFILES = {
+    HOPPER_CANARY_V1_PROFILE["name"]: (
+        HOPPER_CANARY_V1_PROFILE,
+        HOPPER_CANARY_V1_RANGES,
+        {"canary"},
+    ),
+    HOPPER_FORMAL_V1_PROFILE["name"]: (
+        HOPPER_FORMAL_V1_PROFILE,
+        HOPPER_FORMAL_V1_RANGES,
+        {"train", "validation", "test"},
+    ),
+}
+
 
 def hopper_canary_profile_contract() -> dict[str, Any]:
     return deepcopy(HOPPER_CANARY_V1_PROFILE)
+
+
+def hopper_formal_profile_contract() -> dict[str, Any]:
+    return deepcopy(HOPPER_FORMAL_V1_PROFILE)
 
 
 def build_hopper_episode_randomization(
@@ -55,16 +108,21 @@ def build_hopper_episode_randomization(
     episode_index: int,
     seed: int,
     parameters: dict[str, float],
+    profile: str = "hopper_canary_v1",
+    split: str = "canary",
 ) -> dict[str, Any]:
+    if profile not in HOPPER_RANDOMIZATION_PROFILES:
+        raise ValueError(f"Unsupported hopper randomization profile: {profile}.")
+    profile_contract, ranges, _ = HOPPER_RANDOMIZATION_PROFILES[profile]
     value: dict[str, Any] = {
         "schema": HOPPER_RANDOMIZATION_SPEC_SCHEMA,
-        "profile": HOPPER_CANARY_V1_PROFILE["name"],
-        "profile_sha256": HOPPER_CANARY_V1_PROFILE["sha256"],
+        "profile": profile_contract["name"],
+        "profile_sha256": profile_contract["sha256"],
         "episode_index": episode_index,
         "seed": seed,
-        "split": "canary",
+        "split": split,
         "parameters": {
-            name: float(parameters[name]) for name in HOPPER_CANARY_V1_RANGES
+            name: float(parameters[name]) for name in ranges
         },
     }
     value["sha256"] = canonical_json_sha256(value)
@@ -77,24 +135,28 @@ def validate_hopper_episode_randomization(value: dict[str, Any]) -> str:
         raise ValueError(
             f"Unsupported hopper randomization schema: {value.get('schema')}."
         )
-    if value.get("profile") != HOPPER_CANARY_V1_PROFILE["name"]:
-        raise ValueError(
-            f"Unsupported hopper randomization profile: {value.get('profile')}."
-        )
-    if value.get("profile_sha256") != HOPPER_CANARY_V1_PROFILE["sha256"]:
-        raise ValueError("Hopper randomization profile digest does not match canary-v1.")
+    profile_name = value.get("profile")
+    if profile_name not in HOPPER_RANDOMIZATION_PROFILES:
+        raise ValueError(f"Unsupported hopper randomization profile: {profile_name}.")
+    profile_contract, ranges, allowed_splits = HOPPER_RANDOMIZATION_PROFILES[
+        profile_name
+    ]
+    if value.get("profile_sha256") != profile_contract["sha256"]:
+        raise ValueError("Hopper randomization profile digest does not match its name.")
     if not isinstance(value.get("episode_index"), int) or value["episode_index"] < 0:
         raise ValueError("Hopper episode_index must be a non-negative integer.")
     if not isinstance(value.get("seed"), int) or value["seed"] < 0:
         raise ValueError("Hopper seed must be a non-negative integer.")
-    if value.get("split") != "canary":
-        raise ValueError("The small hopper quality gate uses only the canary split.")
+    if value.get("split") not in allowed_splits:
+        raise ValueError(
+            f"Hopper split {value.get('split')} is invalid for profile {profile_name}."
+        )
     parameters = value.get("parameters")
     if not isinstance(parameters, dict) or set(parameters) != set(
-        HOPPER_CANARY_V1_RANGES
+        ranges
     ):
-        raise ValueError("Hopper randomization parameters differ from canary-v1.")
-    for name, (minimum, maximum) in HOPPER_CANARY_V1_RANGES.items():
+        raise ValueError("Hopper randomization parameters differ from its profile.")
+    for name, (minimum, maximum) in ranges.items():
         sample = parameters[name]
         if isinstance(sample, bool) or not isinstance(sample, (int, float)):
             raise ValueError(f"Hopper randomization parameter {name} is not numeric.")
@@ -133,10 +195,14 @@ def apply_hopper_episode_randomization(cfg: Any, value: dict[str, Any]) -> None:
 __all__ = [
     "HOPPER_CANARY_V1_PROFILE",
     "HOPPER_CANARY_V1_RANGES",
+    "HOPPER_FORMAL_V1_PROFILE",
+    "HOPPER_FORMAL_V1_RANGES",
     "HOPPER_RANDOMIZATION_PROFILE_SCHEMA",
+    "HOPPER_RANDOMIZATION_PROFILES",
     "HOPPER_RANDOMIZATION_SPEC_SCHEMA",
     "apply_hopper_episode_randomization",
     "build_hopper_episode_randomization",
     "hopper_canary_profile_contract",
+    "hopper_formal_profile_contract",
     "validate_hopper_episode_randomization",
 ]

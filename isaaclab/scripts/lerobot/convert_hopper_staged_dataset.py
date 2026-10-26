@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Convert the validated three-episode hopper canary staging set to LeRobot v3."""
+"""Convert a validated versioned hopper staging set to LeRobot v3."""
 
 from __future__ import annotations
 
@@ -23,7 +23,8 @@ from lerobot_bridge import (  # noqa: E402
     HOPPER_DATASET_FPS,
     HOPPER_TASK_PROMPT,
     hopper_lerobot_features,
-    load_hopper_canary_plan,
+    HOPPER_FORMAL_PLAN_SCHEMA,
+    load_hopper_collection_plan,
     load_hopper_staged_episode,
     sha256_file,
     sha256_tree,
@@ -31,6 +32,7 @@ from lerobot_bridge import (  # noqa: E402
 from lerobot_bridge.contract import LEROBOT_PIN  # noqa: E402
 from lerobot_bridge.hopper_contract import (  # noqa: E402
     HOPPER_CANARY_CONVERSION_REPORT_SCHEMA,
+    HOPPER_FORMAL_CONVERSION_REPORT_SCHEMA,
     HOPPER_IMAGE_KEY,
 )
 from lerobot.datasets.lerobot_dataset import LeRobotDataset  # noqa: E402
@@ -75,7 +77,13 @@ def main() -> None:
         raise RuntimeError(f"Expected lerobot {LEROBOT_PIN}, found {installed_version}.")
 
     plan_path = args.plan.resolve()
-    plan, specs = load_hopper_canary_plan(plan_path)
+    plan, specs = load_hopper_collection_plan(plan_path)
+    formal = plan["schema"] == HOPPER_FORMAL_PLAN_SCHEMA
+    report_schema = (
+        HOPPER_FORMAL_CONVERSION_REPORT_SCHEMA
+        if formal
+        else HOPPER_CANARY_CONVERSION_REPORT_SCHEMA
+    )
     staging_root = args.staging_root.resolve()
     allowed = (PROJECT_ROOT / "isaaclab" / "data" / "lerobot_staging").resolve()
     if not staging_root.is_relative_to(allowed) or staging_root == allowed:
@@ -172,6 +180,7 @@ def main() -> None:
         {
             "episode_index": spec["episode_index"],
             "seed": spec["seed"],
+            "split": spec["split"],
             "staging_dir": str(staging_dir),
             "staging_manifest_sha256": sha256_file(staging_dir / "manifest.json"),
             "randomization_sha256": spec["sha256"],
@@ -182,7 +191,11 @@ def main() -> None:
         )
     ]
     contract_record = {
-        "schema": "wheel_loader_hopper_lerobot_canary_metadata_v1",
+        "schema": (
+            "wheel_loader_hopper_lerobot_formal_metadata_v1"
+            if formal
+            else "wheel_loader_hopper_lerobot_canary_metadata_v1"
+        ),
         "repo_id": args.repo_id,
         "lerobot_version": installed_version,
         "dataset_contract": contract,
@@ -201,7 +214,7 @@ def main() -> None:
     write_json(output_dir / "meta" / "wheel_loader_contract.json", contract_record)
     tree_sha256, file_count, dataset_bytes = sha256_tree(output_dir)
     report = {
-        "schema": HOPPER_CANARY_CONVERSION_REPORT_SCHEMA,
+        "schema": report_schema,
         "status": "passed",
         "repo_id": args.repo_id,
         "lerobot_version": installed_version,
@@ -212,6 +225,7 @@ def main() -> None:
         "randomization_plan_sha256": plan["sha256"],
         "dataset_contract_sha256": contract["sha256"],
         "episodes": len(manifests),
+        "split_counts": plan["split_counts"],
         "frames": total_frames,
         "fps": HOPPER_DATASET_FPS,
         "video_codec": "h264",
@@ -223,7 +237,8 @@ def main() -> None:
         "wall_seconds": round(time.perf_counter() - started, 3),
     }
     write_json(args.report, report)
-    print("HOPPER_CANARY_CONVERSION_PASS " + json.dumps(report, ensure_ascii=False))
+    label = "HOPPER_FORMAL_CONVERSION_PASS" if formal else "HOPPER_CANARY_CONVERSION_PASS"
+    print(label + " " + json.dumps(report, ensure_ascii=False))
 
 
 if __name__ == "__main__":

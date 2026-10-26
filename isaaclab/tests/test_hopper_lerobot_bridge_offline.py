@@ -22,13 +22,20 @@ from lerobot_bridge import (  # noqa: E402
     HOPPER_CANARY_PLAN_SCHEMA,
     HOPPER_CANARY_V1_RANGES,
     HOPPER_DEPLOYABLE_STATE_NAMES,
+    HOPPER_FORMAL_EPISODES,
+    HOPPER_FORMAL_PLAN_SCHEMA,
+    HOPPER_FORMAL_SPLIT_COUNTS,
+    HOPPER_FORMAL_V1_RANGES,
     HOPPER_STAGING_SCHEMA,
     apply_hopper_episode_randomization,
     build_hopper_episode_randomization,
     build_hopper_dataset_contract,
     extract_hopper_deployable_state,
     hopper_canary_profile_contract,
+    hopper_formal_profile_contract,
+    load_hopper_collection_plan,
     load_hopper_canary_plan,
+    load_hopper_formal_plan,
     load_hopper_staged_episode,
     sha256_file,
     sha256_tree,
@@ -206,6 +213,31 @@ class HopperRandomizationTest(unittest.TestCase):
                 parameters=parameters,
             )
 
+    def test_formal_profile_uses_conservative_envelope(self) -> None:
+        parameters = {
+            name: 0.5 * (minimum + maximum)
+            for name, (minimum, maximum) in HOPPER_FORMAL_V1_RANGES.items()
+        }
+        spec = build_hopper_episode_randomization(
+            episode_index=0,
+            seed=4200,
+            parameters=parameters,
+            profile="hopper_formal_v1",
+            split="train",
+        )
+        self.assertEqual(validate_hopper_episode_randomization(spec), spec["sha256"])
+        self.assertEqual(spec["profile"], "hopper_formal_v1")
+        self.assertEqual(spec["split"], "train")
+        self.assertEqual(parameters["pile_offset_x_m"], -0.02)
+        with self.assertRaisesRegex(ValueError, "invalid for profile"):
+            build_hopper_episode_randomization(
+                episode_index=0,
+                seed=4200,
+                parameters=parameters,
+                profile="hopper_formal_v1",
+                split="canary",
+            )
+
     def test_three_episode_plan_round_trip(self) -> None:
         with tempfile.TemporaryDirectory() as temp_dir:
             root = Path(temp_dir)
@@ -242,6 +274,60 @@ class HopperRandomizationTest(unittest.TestCase):
             loaded, specs = load_hopper_canary_plan(path)
             self.assertEqual(loaded, plan)
             self.assertEqual([spec["seed"] for spec in specs], [142, 143, 144])
+
+    def test_thirty_episode_formal_plan_round_trip(self) -> None:
+        with tempfile.TemporaryDirectory() as temp_dir:
+            root = Path(temp_dir)
+            episodes = []
+            for index in range(HOPPER_FORMAL_EPISODES):
+                if index in {8, 18, 28}:
+                    split = "validation"
+                elif index in {9, 19, 29}:
+                    split = "test"
+                else:
+                    split = "train"
+                parameters = {
+                    name: minimum
+                    + ((index + 0.5) / HOPPER_FORMAL_EPISODES)
+                    * (maximum - minimum)
+                    for name, (minimum, maximum) in HOPPER_FORMAL_V1_RANGES.items()
+                }
+                spec = build_hopper_episode_randomization(
+                    episode_index=index,
+                    seed=4200 + index,
+                    parameters=parameters,
+                    profile="hopper_formal_v1",
+                    split=split,
+                )
+                filename = f"episode_{index:03d}.json"
+                (root / filename).write_text(json.dumps(spec), encoding="utf-8")
+                episodes.append(
+                    {
+                        "episode_index": index,
+                        "seed": spec["seed"],
+                        "split": split,
+                        "stratum": "test",
+                        "spec_file": filename,
+                        "sha256": spec["sha256"],
+                    }
+                )
+            plan = {
+                "schema": HOPPER_FORMAL_PLAN_SCHEMA,
+                "profile": hopper_formal_profile_contract(),
+                "count": HOPPER_FORMAL_EPISODES,
+                "seed_start": 4200,
+                "split_counts": HOPPER_FORMAL_SPLIT_COUNTS,
+                "episodes": episodes,
+            }
+            plan["sha256"] = canonical_json_sha256(plan)
+            path = root / "plan.json"
+            path.write_text(json.dumps(plan), encoding="utf-8")
+            loaded, specs = load_hopper_formal_plan(path)
+            generic, generic_specs = load_hopper_collection_plan(path)
+            self.assertEqual(loaded, plan)
+            self.assertEqual(generic, plan)
+            self.assertEqual(specs, generic_specs)
+            self.assertEqual(len(specs), HOPPER_FORMAL_EPISODES)
 
 
 if __name__ == "__main__":

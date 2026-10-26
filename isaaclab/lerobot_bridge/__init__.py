@@ -39,15 +39,23 @@ from .hopper_staging import load_hopper_staged_episode
 from .hopper_randomization import (
     HOPPER_CANARY_V1_PROFILE,
     HOPPER_CANARY_V1_RANGES,
+    HOPPER_FORMAL_V1_PROFILE,
+    HOPPER_FORMAL_V1_RANGES,
     apply_hopper_episode_randomization,
     build_hopper_episode_randomization,
     hopper_canary_profile_contract,
+    hopper_formal_profile_contract,
     validate_hopper_episode_randomization,
 )
 from .hopper_plan import (
     HOPPER_CANARY_EPISODES,
     HOPPER_CANARY_PLAN_SCHEMA,
+    HOPPER_FORMAL_EPISODES,
+    HOPPER_FORMAL_PLAN_SCHEMA,
+    HOPPER_FORMAL_SPLIT_COUNTS,
+    load_hopper_collection_plan,
     load_hopper_canary_plan,
+    load_hopper_formal_plan,
 )
 
 __all__ = [
@@ -88,9 +96,17 @@ __all__ = [
     "HOPPER_CANARY_PLAN_SCHEMA",
     "HOPPER_CANARY_V1_PROFILE",
     "HOPPER_CANARY_V1_RANGES",
+    "HOPPER_FORMAL_EPISODES",
+    "HOPPER_FORMAL_PLAN_SCHEMA",
+    "HOPPER_FORMAL_SPLIT_COUNTS",
+    "HOPPER_FORMAL_V1_PROFILE",
+    "HOPPER_FORMAL_V1_RANGES",
     "apply_hopper_episode_randomization",
     "build_hopper_episode_randomization",
     "hopper_canary_profile_contract",
+    "hopper_formal_profile_contract",
+    "load_hopper_collection_plan",
     "load_hopper_canary_plan",
+    "load_hopper_formal_plan",
     "validate_hopper_episode_randomization",
 ]
