@@ -4,6 +4,7 @@ from __future__ import annotations
 
 from isaaclab.utils import configclass
 
+from .hopper_layout import HOPPER_CENTER_XY
 from .wheel_loader_gravity_feed_env_cfg import WheelLoaderGravityFeedEnvCfg
 from .wheel_loader_hopper_scene_cfg import GravityFeedHopperSceneCfg
 
@@ -25,6 +26,7 @@ class WheelLoaderHopperEnvCfg(WheelLoaderGravityFeedEnvCfg):
 
     steering_target_range = (-0.48, 0.48)
     bucket_target_range = (-0.45, 0.75)
+    hopper_center_xy = HOPPER_CENTER_XY
 
     minimum_delivered_cubes = 2
     delivery_hold_s = 0.60

@@ -11,13 +11,8 @@ from isaaclab.utils.math import quat_apply
 
 from .gravity_feed_layout import FEED_ZONE_X_RANGE, PICKUP_ZONE_X_RANGE
 from .hopper_layout import (
-    HOPPER_CENTER_XY,
     HOPPER_CHASSIS_CLEARANCE_M,
-    HOPPER_INTERIOR_X_RANGE,
-    HOPPER_INTERIOR_Y_RANGE,
-    HOPPER_INTERIOR_Z_RANGE,
-    HOPPER_OUTER_X_RANGE,
-    HOPPER_OUTER_Y_RANGE,
+    hopper_layout_with_offset,
 )
 from .wheel_loader_gravity_feed_env import WheelLoaderGravityFeedEnv
 
@@ -55,6 +50,20 @@ class WheelLoaderHopperEnv(WheelLoaderGravityFeedEnv):
     ):
         if cfg.scene.num_envs != 1:
             raise ValueError("The resource-safe V4 hopper task currently supports one environment.")
+        nominal_center = hopper_layout_with_offset()["center_xy"]
+        if not isinstance(nominal_center, tuple):
+            raise TypeError("Nominal hopper center must be a tuple.")
+        hopper_offset = (
+            float(cfg.hopper_center_xy[0]) - nominal_center[0],
+            float(cfg.hopper_center_xy[1]) - nominal_center[1],
+        )
+        self._hopper_layout = hopper_layout_with_offset(hopper_offset)
+        self._hopper_center_xy = self._hopper_layout["center_xy"]
+        self._hopper_outer_x_range = self._hopper_layout["outer_x_range"]
+        self._hopper_outer_y_range = self._hopper_layout["outer_y_range"]
+        self._hopper_interior_x_range = self._hopper_layout["interior_x_range"]
+        self._hopper_interior_y_range = self._hopper_layout["interior_y_range"]
+        self._hopper_interior_z_range = self._hopper_layout["interior_z_range"]
         super().__init__(cfg, render_mode, **kwargs)
 
         # Fixed joints are merged by the URDF importer, so the rear chassis is
@@ -156,12 +165,12 @@ class WheelLoaderHopperEnv(WheelLoaderGravityFeedEnv):
         cube_local = self._cube_positions - self.scene.env_origins.unsqueeze(1)
         cube_speed = torch.linalg.vector_norm(self._cube_velocities, dim=-1)
         self._in_hopper[:] = (
-            (cube_local[..., 0] >= HOPPER_INTERIOR_X_RANGE[0])
-            & (cube_local[..., 0] <= HOPPER_INTERIOR_X_RANGE[1])
-            & (cube_local[..., 1] >= HOPPER_INTERIOR_Y_RANGE[0])
-            & (cube_local[..., 1] <= HOPPER_INTERIOR_Y_RANGE[1])
-            & (cube_local[..., 2] >= HOPPER_INTERIOR_Z_RANGE[0])
-            & (cube_local[..., 2] <= HOPPER_INTERIOR_Z_RANGE[1])
+            (cube_local[..., 0] >= self._hopper_interior_x_range[0])
+            & (cube_local[..., 0] <= self._hopper_interior_x_range[1])
+            & (cube_local[..., 1] >= self._hopper_interior_y_range[0])
+            & (cube_local[..., 1] <= self._hopper_interior_y_range[1])
+            & (cube_local[..., 2] >= self._hopper_interior_z_range[0])
+            & (cube_local[..., 2] <= self._hopper_interior_z_range[1])
         )
         self._ever_entered_hopper |= self._in_hopper
         self._delivered[:] = (
@@ -197,14 +206,18 @@ class WheelLoaderHopperEnv(WheelLoaderGravityFeedEnv):
             dim=1,
         )
         proxy_local = proxy_positions - self.scene.env_origins.unsqueeze(1)
-        half_x = 0.5 * (HOPPER_OUTER_X_RANGE[1] - HOPPER_OUTER_X_RANGE[0])
-        half_y = 0.5 * (HOPPER_OUTER_Y_RANGE[1] - HOPPER_OUTER_Y_RANGE[0])
+        half_x = 0.5 * (
+            self._hopper_outer_x_range[1] - self._hopper_outer_x_range[0]
+        )
+        half_y = 0.5 * (
+            self._hopper_outer_y_range[1] - self._hopper_outer_y_range[0]
+        )
         dx = torch.clamp(
-            torch.abs(proxy_local[..., 0] - HOPPER_CENTER_XY[0]) - half_x,
+            torch.abs(proxy_local[..., 0] - self._hopper_center_xy[0]) - half_x,
             min=0.0,
         )
         dy = torch.clamp(
-            torch.abs(proxy_local[..., 1] - HOPPER_CENTER_XY[1]) - half_y,
+            torch.abs(proxy_local[..., 1] - self._hopper_center_xy[1]) - half_y,
             min=0.0,
         )
         radii = torch.tensor(
@@ -226,10 +239,10 @@ class WheelLoaderHopperEnv(WheelLoaderGravityFeedEnv):
         x_position = cube_local[..., 0]
         y_position = cube_local[..., 1]
         hopper_column = (
-            (x_position >= HOPPER_OUTER_X_RANGE[0])
-            & (x_position <= HOPPER_OUTER_X_RANGE[1])
-            & (y_position >= HOPPER_OUTER_Y_RANGE[0])
-            & (y_position <= HOPPER_OUTER_Y_RANGE[1])
+            (x_position >= self._hopper_outer_x_range[0])
+            & (x_position <= self._hopper_outer_x_range[1])
+            & (y_position >= self._hopper_outer_y_range[0])
+            & (y_position <= self._hopper_outer_y_range[1])
         )
         spilled = (
             (torch.abs(y_position) > 11.5)
@@ -272,6 +285,9 @@ class WheelLoaderHopperEnv(WheelLoaderGravityFeedEnv):
                 "hopper_clearance": self._hopper_clearance.clone(),
                 "minimum_hopper_clearance": self._minimum_hopper_clearance.clone(),
                 "hopper_safety_violation": self._hopper_safety_violation.clone(),
+                "hopper_center_xy": torch.tensor(
+                    self._hopper_center_xy, device=self.device
+                ).repeat(self.num_envs, 1),
             }
         )
         return reward
@@ -329,8 +345,8 @@ class WheelLoaderHopperEnv(WheelLoaderGravityFeedEnv):
             ),
         )
         heading = torch.atan2(root_forward[:, 1], root_forward[:, 0])
-        target_x = torch.full_like(root_local[:, 0], HOPPER_CENTER_XY[0])
-        target_y = torch.full_like(root_local[:, 1], HOPPER_CENTER_XY[1])
+        target_x = torch.full_like(root_local[:, 0], self._hopper_center_xy[0])
+        target_y = torch.full_like(root_local[:, 1], self._hopper_center_xy[1])
         desired_heading = torch.atan2(
             target_y - root_local[:, 1], target_x - root_local[:, 0]
         )
@@ -377,13 +393,13 @@ class WheelLoaderHopperEnv(WheelLoaderGravityFeedEnv):
         payload_over_hopper = (
             self._in_hopper | (
                 (self._cube_positions[..., 0] - self.scene.env_origins[:, None, 0]
-                    >= HOPPER_INTERIOR_X_RANGE[0])
+                    >= self._hopper_interior_x_range[0])
                 & (self._cube_positions[..., 0] - self.scene.env_origins[:, None, 0]
-                    <= HOPPER_INTERIOR_X_RANGE[1])
+                    <= self._hopper_interior_x_range[1])
                 & (self._cube_positions[..., 1] - self.scene.env_origins[:, None, 1]
-                    >= HOPPER_INTERIOR_Y_RANGE[0])
+                    >= self._hopper_interior_y_range[0])
                 & (self._cube_positions[..., 1] - self.scene.env_origins[:, None, 1]
-                    <= HOPPER_INTERIOR_Y_RANGE[1])
+                    <= self._hopper_interior_y_range[1])
             )
         ) & self._contained
         phase_elapsed = current_step - self._expert_phase_start_step

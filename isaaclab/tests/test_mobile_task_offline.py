@@ -207,6 +207,21 @@ class HopperLayoutTest(unittest.TestCase):
             hopper_layout.HOPPER_MARKER_LENGTH_Y,
         )
 
+    def test_geometry_canary_translation_preserves_relative_geometry(self) -> None:
+        shifted = hopper_layout.hopper_layout_with_offset((0.30, -0.25))
+        self.assertEqual(shifted["center_xy"], (8.10, -12.25))
+        self.assertAlmostEqual(
+            shifted["outer_x_range"][1] - shifted["outer_x_range"][0],
+            hopper_layout.HOPPER_OUTER_X_RANGE[1]
+            - hopper_layout.HOPPER_OUTER_X_RANGE[0],
+        )
+        self.assertAlmostEqual(
+            shifted["interior_y_range"][0],
+            hopper_layout.HOPPER_INTERIOR_Y_RANGE[0] - 0.25,
+        )
+        with self.assertRaisesRegex(ValueError, "outside"):
+            hopper_layout.hopper_layout_with_offset((0.31, 0.0))
+
 
 class GravityFeedVisionContractTest(unittest.TestCase):
     def test_v2_camera_is_single_rgb_stream_and_hashed(self) -> None:

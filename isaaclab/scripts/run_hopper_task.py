@@ -4,9 +4,11 @@
 from __future__ import annotations
 
 import argparse
+import hashlib
 import json
 import math
 import random
+import subprocess
 import sys
 import time
 from pathlib import Path
@@ -18,6 +20,7 @@ parser = argparse.ArgumentParser(description=__doc__)
 parser.add_argument("--seed", type=int, default=42)
 parser.add_argument("--max-steps", type=int, default=1350)
 parser.add_argument("--report", type=Path, required=True)
+parser.add_argument("--episode-spec", type=Path)
 parser.add_argument("--allow-failure", action="store_true")
 AppLauncher.add_app_launcher_args(parser)
 parser.set_defaults(headless=True, device="cuda:0", enable_cameras=False)
@@ -37,6 +40,10 @@ from isaaclab.utils.math import quat_apply
 PROJECT_ROOT = Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(PROJECT_ROOT / "isaaclab"))
 
+from lerobot_bridge import (  # noqa: E402
+    apply_hopper_episode_randomization,
+    validate_hopper_episode_randomization,
+)
 from wheel_loader_task import HOPPER_TASK_ID  # noqa: E402
 from wheel_loader_task.wheel_loader_hopper_env import EXPERT_PHASE_NAMES  # noqa: E402
 from wheel_loader_task.wheel_loader_hopper_env_cfg import (  # noqa: E402
@@ -59,11 +66,27 @@ def heading_deg(task) -> float:
     return math.degrees(math.atan2(float(forward[0, 1]), float(forward[0, 0])))
 
 
+def git_value(*arguments: str) -> str:
+    return subprocess.run(
+        ["git", "-C", str(PROJECT_ROOT), *arguments],
+        check=True,
+        capture_output=True,
+        text=True,
+    ).stdout.strip()
+
+
 def main() -> None:
     if not 600 <= args_cli.max_steps <= 1350:
         raise ValueError("--max-steps must be between 600 and 1350.")
 
     cfg = WheelLoaderHopperEnvCfg()
+    episode_spec = None
+    if args_cli.episode_spec is not None:
+        episode_spec = json.loads(args_cli.episode_spec.read_text(encoding="utf-8"))
+        validate_hopper_episode_randomization(episode_spec)
+        if int(episode_spec["seed"]) != args_cli.seed:
+            raise ValueError("Episode specification seed differs from --seed.")
+        apply_hopper_episode_randomization(cfg, episode_spec)
     cfg.seed = args_cli.seed
     cfg.scene.num_envs = 1
     cfg.sim.device = args_cli.device
@@ -89,11 +112,15 @@ def main() -> None:
     final_delivered_cube_positions_local: list[list[float]] = []
     termination_reason = "runner_limit"
     steps = 0
+    action_hasher = hashlib.sha256()
 
     try:
         with torch.inference_mode():
             for steps in range(1, args_cli.max_steps + 1):
                 action = task.state_feedback_expert_action()
+                action_hasher.update(
+                    action.detach().cpu().to(torch.float32).numpy().tobytes()
+                )
                 phase = int(task._expert_phase[0].item())
                 if phase != last_phase:
                     root_local = (
@@ -177,15 +204,27 @@ def main() -> None:
 
     success = termination_reason == "success"
     report = {
-        "schema": "wheel_loader_fixed_hopper_task_eval_v4",
+        "schema": "wheel_loader_target_hopper_task_eval_v4_2",
         "status": "passed" if success else "failed",
         "task_id": HOPPER_TASK_ID,
-        "policy": "state_feedback_expert_fixed_hopper_v4",
+        "policy": "state_feedback_expert_target_hopper_v4_2",
         "headless": bool(args_cli.headless),
         "cameras_enabled": False,
         "device": args_cli.device,
         "num_envs": 1,
         "seed": args_cli.seed,
+        "source_git_commit": git_value("rev-parse", "HEAD"),
+        "source_git_dirty": bool(git_value("status", "--short")),
+        "episode_index": (
+            None if episode_spec is None else int(episode_spec["episode_index"])
+        ),
+        "episode_randomization": episode_spec,
+        "randomization_sha256": (
+            None if episode_spec is None else episode_spec["sha256"]
+        ),
+        "hopper_center_xy": [
+            round(float(value), 6) for value in task._hopper_center_xy
+        ],
         "success": success,
         "termination_reason": termination_reason,
         "steps": steps,
@@ -193,6 +232,7 @@ def main() -> None:
         "return": round(episode_return, 6),
         "observation_dim": cfg.state_observation_dim,
         "action_dim": cfg.action_space,
+        "action_trajectory_sha256": action_hasher.hexdigest(),
         "action_semantics": [
             "wheel_velocity",
             "articulation_steering",

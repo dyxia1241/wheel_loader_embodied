@@ -149,7 +149,7 @@ def build_task_contract(
         "delivered_center_height_max": float(cfg.delivered_center_height_max),
         "hopper_layout_schema": HOPPER_SCHEMA,
         "expert": {
-            "policy": "state_feedback_expert_fixed_hopper_v4_15hz_hold",
+            "policy": "state_feedback_expert_target_hopper_v4_2_15hz_hold",
             "action_delta_limits": list(cfg.expert_action_delta_limits),
             "motion_scale": float(cfg.expert_motion_scale),
         },
@@ -404,7 +404,7 @@ def main() -> None:
         "status": "complete",
         "task_id": HOPPER_VISION_TASK_ID,
         "task_prompt": HOPPER_TASK_PROMPT,
-        "policy": "state_feedback_expert_fixed_hopper_v4_15hz_hold",
+        "policy": "state_feedback_expert_target_hopper_v4_2_15hz_hold",
         "seed": args_cli.seed,
         "episode_randomization": episode_spec,
         "headless": requested_headless,

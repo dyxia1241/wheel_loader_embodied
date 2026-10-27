@@ -136,6 +136,11 @@ HOPPER_FORMAL_V3_RANGES: dict[str, tuple[float, float]] = {
     "key_light_scale": (0.90, 1.10),
 }
 
+HOPPER_GEOMETRY_CANARY_V1_RANGES: dict[str, tuple[float, float]] = {
+    "hopper_offset_x_m": (-0.30, 0.30),
+    "hopper_offset_y_m": (-0.25, 0.25),
+}
+
 HOPPER_FORMAL_V3_PROFILE: dict[str, Any] = {
     "schema": HOPPER_RANDOMIZATION_PROFILE_SCHEMA,
     "name": "hopper_formal_v3",
@@ -154,6 +159,41 @@ HOPPER_FORMAL_V3_PROFILE: dict[str, Any] = {
 }
 HOPPER_FORMAL_V3_PROFILE["sha256"] = canonical_json_sha256(
     HOPPER_FORMAL_V3_PROFILE
+)
+
+HOPPER_GEOMETRY_CANARY_V1_PROFILE: dict[str, Any] = {
+    "schema": HOPPER_RANDOMIZATION_PROFILE_SCHEMA,
+    "name": "hopper_geometry_canary_v1",
+    "sampling": "five_fixed_hopper_positions_three_seeds_each",
+    "parameters": {
+        name: {"minimum": bounds[0], "maximum": bounds[1]}
+        for name, bounds in HOPPER_GEOMETRY_CANARY_V1_RANGES.items()
+    },
+    "fixed": {
+        **{
+            key: deepcopy(item)
+            for key, item in HOPPER_FIXED_CONTRACT.items()
+            if key != "hopper_pose_and_geometry"
+        },
+        "pile_pose_and_cube_layout": True,
+        "initial_joint_positions": True,
+        "lighting": True,
+        "hopper_shape_and_material": True,
+    },
+    "task_space_semantics": {
+        "translation": "rigid_xy_translation",
+        "translated_together": [
+            "collision_geometry",
+            "visual_geometry",
+            "success_volume",
+            "safety_volume",
+            "approach_markers",
+            "expert_target",
+        ],
+    },
+}
+HOPPER_GEOMETRY_CANARY_V1_PROFILE["sha256"] = canonical_json_sha256(
+    HOPPER_GEOMETRY_CANARY_V1_PROFILE
 )
 
 HOPPER_RANDOMIZATION_PROFILES = {
@@ -177,6 +217,11 @@ HOPPER_RANDOMIZATION_PROFILES = {
         HOPPER_FORMAL_V3_RANGES,
         {"train", "validation", "test"},
     ),
+    HOPPER_GEOMETRY_CANARY_V1_PROFILE["name"]: (
+        HOPPER_GEOMETRY_CANARY_V1_PROFILE,
+        HOPPER_GEOMETRY_CANARY_V1_RANGES,
+        {"canary"},
+    ),
 }
 
 
@@ -186,6 +231,10 @@ def hopper_canary_profile_contract() -> dict[str, Any]:
 
 def hopper_formal_profile_contract() -> dict[str, Any]:
     return deepcopy(HOPPER_FORMAL_V3_PROFILE)
+
+
+def hopper_geometry_canary_profile_contract() -> dict[str, Any]:
+    return deepcopy(HOPPER_GEOMETRY_CANARY_V1_PROFILE)
 
 
 def hopper_profile_contract(profile: str) -> dict[str, Any]:
@@ -267,6 +316,38 @@ def apply_hopper_episode_randomization(cfg: Any, value: dict[str, Any]) -> None:
     """Apply one validated probe before constructing the Isaac environment."""
     validate_hopper_episode_randomization(value)
     parameters = value["parameters"]
+    if value["profile"] == "hopper_geometry_canary_v1":
+        offset_x = float(parameters["hopper_offset_x_m"])
+        offset_y = float(parameters["hopper_offset_y_m"])
+        cfg.pile_xy_jitter = (0.0, 0.0)
+        cfg.pile_xy_offset = (0.0, 0.0)
+        cfg.pile_layer_xy_offsets = ((0.0, 0.0),) * 3
+        cfg.initial_boom_offset_rad = 0.0
+        cfg.initial_bucket_offset_rad = 0.0
+        cfg.hopper_geometry_offset_xy = (offset_x, offset_y)
+        cfg.hopper_center_xy = (
+            float(cfg.hopper_center_xy[0]) + offset_x,
+            float(cfg.hopper_center_xy[1]) + offset_y,
+        )
+        translated_assets = (
+            "hopper_floor",
+            "hopper_left_wall",
+            "hopper_right_wall",
+            "hopper_near_wall",
+            "hopper_far_wall",
+            "hopper_stop_line",
+            "hopper_left_marker",
+            "hopper_right_marker",
+        )
+        for name in translated_assets:
+            asset = getattr(cfg.scene, name)
+            position = asset.init_state.pos
+            asset.init_state.pos = (
+                float(position[0]) + offset_x,
+                float(position[1]) + offset_y,
+                float(position[2]),
+            )
+        return
     cfg.pile_xy_jitter = (0.0, 0.0)
     cfg.pile_xy_offset = (
         float(parameters["pile_offset_x_m"]),
@@ -292,6 +373,8 @@ __all__ = [
     "HOPPER_FORMAL_V2_RANGES",
     "HOPPER_FORMAL_V3_PROFILE",
     "HOPPER_FORMAL_V3_RANGES",
+    "HOPPER_GEOMETRY_CANARY_V1_PROFILE",
+    "HOPPER_GEOMETRY_CANARY_V1_RANGES",
     "HOPPER_RANDOMIZATION_PROFILE_SCHEMA",
     "HOPPER_RANDOMIZATION_PROFILES",
     "HOPPER_RANDOMIZATION_SPEC_SCHEMA",
@@ -299,6 +382,7 @@ __all__ = [
     "build_hopper_episode_randomization",
     "hopper_canary_profile_contract",
     "hopper_formal_profile_contract",
+    "hopper_geometry_canary_profile_contract",
     "hopper_profile_contract",
     "validate_hopper_episode_randomization",
 ]

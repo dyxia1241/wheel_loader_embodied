@@ -26,6 +26,9 @@ from lerobot_bridge import (  # noqa: E402
     HOPPER_FORMAL_PLAN_SCHEMA,
     HOPPER_FORMAL_SPLIT_COUNTS,
     HOPPER_FORMAL_V3_RANGES,
+    HOPPER_GEOMETRY_CANARY_EPISODES,
+    HOPPER_GEOMETRY_CANARY_PLAN_SCHEMA,
+    HOPPER_GEOMETRY_CANARY_V1_RANGES,
     HOPPER_STAGING_SCHEMA,
     apply_hopper_episode_randomization,
     build_hopper_episode_randomization,
@@ -33,10 +36,12 @@ from lerobot_bridge import (  # noqa: E402
     extract_hopper_deployable_state,
     hopper_canary_profile_contract,
     hopper_formal_profile_contract,
+    hopper_geometry_canary_profile_contract,
     hopper_profile_contract,
     load_hopper_collection_plan,
     load_hopper_canary_plan,
     load_hopper_formal_plan,
+    load_hopper_geometry_canary_plan,
     load_hopper_staged_episode,
     sha256_file,
     sha256_tree,
@@ -264,6 +269,65 @@ class HopperRandomizationTest(unittest.TestCase):
                 split="canary",
             )
 
+    def test_geometry_profile_translates_all_target_assets(self) -> None:
+        def asset(x: float, y: float, z: float) -> SimpleNamespace:
+            return SimpleNamespace(
+                init_state=SimpleNamespace(pos=(x, y, z))
+            )
+
+        scene = SimpleNamespace(
+            **{
+                name: asset(float(index), -float(index), 0.1)
+                for index, name in enumerate(
+                    (
+                        "hopper_floor",
+                        "hopper_left_wall",
+                        "hopper_right_wall",
+                        "hopper_near_wall",
+                        "hopper_far_wall",
+                        "hopper_stop_line",
+                        "hopper_left_marker",
+                        "hopper_right_marker",
+                    )
+                )
+            }
+        )
+        cfg = SimpleNamespace(
+            pile_xy_jitter=(1.0, 1.0),
+            hopper_center_xy=(7.8, -12.0),
+            scene=scene,
+        )
+        spec = build_hopper_episode_randomization(
+            episode_index=0,
+            seed=242,
+            parameters={"hopper_offset_x_m": 0.30, "hopper_offset_y_m": -0.25},
+            profile="hopper_geometry_canary_v1",
+            split="canary",
+        )
+        original_positions = {
+            name: getattr(scene, name).init_state.pos for name in vars(scene)
+        }
+        apply_hopper_episode_randomization(cfg, spec)
+        self.assertEqual(cfg.hopper_center_xy, (8.1, -12.25))
+        self.assertEqual(cfg.pile_xy_jitter, (0.0, 0.0))
+        for name, original in original_positions.items():
+            shifted = getattr(scene, name).init_state.pos
+            self.assertEqual(
+                shifted,
+                (original[0] + 0.30, original[1] - 0.25, original[2]),
+            )
+
+        invalid = dict(spec["parameters"])
+        invalid["hopper_offset_x_m"] = 0.31
+        with self.assertRaisesRegex(ValueError, "outside"):
+            build_hopper_episode_randomization(
+                episode_index=0,
+                seed=242,
+                parameters=invalid,
+                profile="hopper_geometry_canary_v1",
+                split="canary",
+            )
+
     def test_three_episode_plan_round_trip(self) -> None:
         with tempfile.TemporaryDirectory() as temp_dir:
             root = Path(temp_dir)
@@ -354,6 +418,66 @@ class HopperRandomizationTest(unittest.TestCase):
             self.assertEqual(generic, plan)
             self.assertEqual(specs, generic_specs)
             self.assertEqual(len(specs), HOPPER_FORMAL_EPISODES)
+
+    def test_fifteen_episode_geometry_plan_round_trip(self) -> None:
+        positions = (
+            ("nominal", 0.0, 0.0),
+            ("x_minus", -0.30, 0.0),
+            ("x_plus", 0.30, 0.0),
+            ("y_near", 0.0, 0.25),
+            ("y_far", 0.0, -0.25),
+        )
+        with tempfile.TemporaryDirectory() as temp_dir:
+            root = Path(temp_dir)
+            episodes = []
+            index = 0
+            for condition, offset_x, offset_y in positions:
+                for replicate in range(3):
+                    spec = build_hopper_episode_randomization(
+                        episode_index=index,
+                        seed=242 + index,
+                        parameters={
+                            "hopper_offset_x_m": offset_x,
+                            "hopper_offset_y_m": offset_y,
+                        },
+                        profile="hopper_geometry_canary_v1",
+                        split="canary",
+                    )
+                    filename = f"episode_{index:03d}.json"
+                    (root / filename).write_text(json.dumps(spec), encoding="utf-8")
+                    episodes.append(
+                        {
+                            "episode_index": index,
+                            "seed": spec["seed"],
+                            "split": "canary",
+                            "condition": condition,
+                            "replicate": replicate,
+                            "spec_file": filename,
+                            "sha256": spec["sha256"],
+                        }
+                    )
+                    index += 1
+            plan = {
+                "schema": HOPPER_GEOMETRY_CANARY_PLAN_SCHEMA,
+                "profile": hopper_geometry_canary_profile_contract(),
+                "count": HOPPER_GEOMETRY_CANARY_EPISODES,
+                "seed_start": 242,
+                "split_counts": {"canary": HOPPER_GEOMETRY_CANARY_EPISODES},
+                "episodes": episodes,
+            }
+            plan["sha256"] = canonical_json_sha256(plan)
+            path = root / "plan.json"
+            path.write_text(json.dumps(plan), encoding="utf-8")
+            loaded, specs = load_hopper_geometry_canary_plan(path)
+            generic, generic_specs = load_hopper_collection_plan(path)
+            self.assertEqual(loaded, plan)
+            self.assertEqual(generic, plan)
+            self.assertEqual(specs, generic_specs)
+            self.assertEqual(len(specs), HOPPER_GEOMETRY_CANARY_EPISODES)
+            self.assertEqual(
+                set(HOPPER_GEOMETRY_CANARY_V1_RANGES),
+                {"hopper_offset_x_m", "hopper_offset_y_m"},
+            )
 
 
 if __name__ == "__main__":
