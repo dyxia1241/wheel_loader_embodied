@@ -80,6 +80,10 @@ From the repository root:
 # Run the three-episode V4.1 randomization canary, replay every episode, then
 # convert and validate one aggregate LeRobot v3 dataset. No training is started.
 ./isaaclab/run_hopper_lerobot_canary_gate.sh
+
+# Run the formal 30-episode visual-domain gate with a fixed 24/3/3 split.
+# Collection/replay remain sequential and training and Hub upload stay disabled.
+./isaaclab/run_hopper_lerobot_formal_gate.sh
 ```
 
 The smoke-test report is written to `isaaclab/logs/headless_smoke.json`. Override the
@@ -277,6 +281,31 @@ The plan is under `isaaclab/data/lerobot_plans/hopper_canary_v1_3/`, staging und
 `isaaclab/data/lerobot/wheel_loader_hopper_rgb_canary_v1/`, and the reports under
 `isaaclab/logs/hopper_lerobot_canary_v1/`. This is a stability canary, not the formal 30-episode
 gate: it performs no training, upload, or release promotion.
+
+### Formal 30-episode visual-domain gate
+
+`run_hopper_lerobot_formal_gate.sh` freezes a deterministic 30-episode plan before collection and
+assigns 24 train, 3 validation, and 3 test episodes. The accepted `hopper_formal_v3` profile uses
+stratified dome- and key-light scales in `[0.9, 1.1]`. Pile pose, cube layout, initial joints,
+camera calibration, physics, robot pose, action ranges, and expert logic remain fixed. Earlier
+bounded probes showed that pile and initial-joint perturbations can break the current feeder/expert
+interaction, so physical randomization is explicitly deferred rather than mixed into this release.
+
+The validated run passed 30/30 collection and camera-free replay episodes, producing 16,230 rows
+at 15 Hz (`541` per episode). Every episode delivered two cubes and kept at least 2.306 m
+chassis-to-hopper clearance. Replay had zero maximum observation error and `3.88e-7` maximum
+interval-reward error. All 30 randomization specifications and RGB frame trees are distinct; the
+fixed expert produces one action trajectory by design. The actor contract remains one 320x240 RGB
+image plus 23-D proprioception to a 4-D action, while the 156-D privileged state stays excluded
+from training inputs.
+
+Peak total GPU use was 5713 MiB and minimum available system memory was 25.204 GiB. Sequential
+lossless staging occupies about 946 MiB and the final LeRobot v3 dataset about 44 MiB. The run did
+not start training or upload to the Hub. The frozen plan is under
+`isaaclab/data/lerobot_plans/hopper_formal_v3_30/`, staging under
+`isaaclab/data/lerobot_staging/hopper_formal_v3_30/`, the dataset under
+`isaaclab/data/lerobot/wheel_loader_hopper_rgb_formal_v3_30/`, and reports under
+`isaaclab/logs/hopper_lerobot_formal_v3_30/`.
 
 ## Minimal closed loop
 
