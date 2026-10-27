@@ -84,6 +84,10 @@ From the repository root:
 # Run the formal 30-episode visual-domain gate with a fixed 24/3/3 split.
 # Collection/replay remain sequential and training and Hub upload stay disabled.
 ./isaaclab/run_hopper_lerobot_formal_gate.sh
+
+# Probe target-conditioned behavior at five hopper positions with one RGB episode each.
+# This collects lossless staging only; it does not convert, replay, upload, or train.
+./isaaclab/run_hopper_geometry_visual_probe.sh
 ```
 
 The smoke-test report is written to `isaaclab/logs/headless_smoke.json`. Override the
@@ -306,6 +310,29 @@ not start training or upload to the Hub. The frozen plan is under
 `isaaclab/data/lerobot_staging/hopper_formal_v3_30/`, the dataset under
 `isaaclab/data/lerobot/wheel_loader_hopper_rgb_formal_v3_30/`, and reports under
 `isaaclab/logs/hopper_lerobot_formal_v3_30/`.
+
+### Target-position randomization gate
+
+Target geometry randomization moves the hopper collision bodies, visuals, task success and safety
+volumes, lane markers, and expert target together. The camera-free mechanical canary passed 15/15
+episodes over five positions with three seeds each: nominal, x offsets of `-0.30` and `+0.30` m,
+and y offsets of `-0.25` and `+0.25` m. It produced five distinct expert action trajectories,
+delivered at least two cubes in every episode, kept at least 1.871 m chassis clearance, and peaked
+at 3641 MiB total GPU use.
+
+The 15 Hz held-action RGB collector exposed a narrower positive-x limit: `+0.30` m allowed two
+cubes to enter the hopper but only one became a stable delivery, while `+0.15` m passed. The
+versioned `hopper_geometry_collection_v1` envelope is therefore x in `[-0.30, +0.15]` m and y in
+`[-0.25, +0.25]` m. The rejected boundary remains recorded in the profile provenance.
+
+`run_hopper_geometry_visual_probe.sh` passed 5/5 sequential one-camera episodes across the accepted
+positions. The probe contains 2831 RGB/proprioception/action rows (`541`, `561`, `565`, `575`, and
+`589`), five distinct action trajectories, and five distinct RGB frame trees. Every episode
+delivered two cubes; minimum chassis clearance was 1.941 m, peak total GPU use was 5459 MiB, and
+minimum available system memory was 24.107 GiB. No conversion, replay, upload, or training ran.
+The plan is under `isaaclab/data/lerobot_plans/hopper_geometry_visual_v1_5/`, lossless staging under
+`isaaclab/data/lerobot_staging/hopper_geometry_visual_probe_v1_5/`, and the summary under
+`isaaclab/logs/hopper_geometry_visual_probe_v1_5/summary.json`.
 
 ## Minimal closed loop
 
