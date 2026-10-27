@@ -141,6 +141,15 @@ HOPPER_GEOMETRY_CANARY_V1_RANGES: dict[str, tuple[float, float]] = {
     "hopper_offset_y_m": (-0.25, 0.25),
 }
 
+# The 15 Hz held-action collector passed the negative X and both Y mechanical
+# boundaries, but its +0.30 m RGB probe delivered only one stable cube.  The
+# +0.15 m midpoint passed with two cubes, so data collection uses this narrower
+# positive-X envelope while the wider mechanical canary remains unchanged.
+HOPPER_GEOMETRY_COLLECTION_V1_RANGES: dict[str, tuple[float, float]] = {
+    "hopper_offset_x_m": (-0.30, 0.15),
+    "hopper_offset_y_m": (-0.25, 0.25),
+}
+
 HOPPER_FORMAL_V3_PROFILE: dict[str, Any] = {
     "schema": HOPPER_RANDOMIZATION_PROFILE_SCHEMA,
     "name": "hopper_formal_v3",
@@ -196,6 +205,29 @@ HOPPER_GEOMETRY_CANARY_V1_PROFILE["sha256"] = canonical_json_sha256(
     HOPPER_GEOMETRY_CANARY_V1_PROFILE
 )
 
+HOPPER_GEOMETRY_COLLECTION_V1_PROFILE: dict[str, Any] = {
+    "schema": HOPPER_RANDOMIZATION_PROFILE_SCHEMA,
+    "name": "hopper_geometry_collection_v1",
+    "sampling": "bounded_target_position_collection",
+    "parameters": {
+        name: {"minimum": bounds[0], "maximum": bounds[1]}
+        for name, bounds in HOPPER_GEOMETRY_COLLECTION_V1_RANGES.items()
+    },
+    "fixed": deepcopy(HOPPER_GEOMETRY_CANARY_V1_PROFILE["fixed"]),
+    "task_space_semantics": deepcopy(
+        HOPPER_GEOMETRY_CANARY_V1_PROFILE["task_space_semantics"]
+    ),
+    "derived_from": {
+        "profile": "hopper_geometry_canary_v1",
+        "mechanical_envelope_xy_m": [[-0.30, 0.30], [-0.25, 0.25]],
+        "held_action_rgb_positive_x_pass_m": 0.15,
+        "held_action_rgb_positive_x_rejected_m": 0.30,
+    },
+}
+HOPPER_GEOMETRY_COLLECTION_V1_PROFILE["sha256"] = canonical_json_sha256(
+    HOPPER_GEOMETRY_COLLECTION_V1_PROFILE
+)
+
 HOPPER_RANDOMIZATION_PROFILES = {
     HOPPER_CANARY_V1_PROFILE["name"]: (
         HOPPER_CANARY_V1_PROFILE,
@@ -222,6 +254,11 @@ HOPPER_RANDOMIZATION_PROFILES = {
         HOPPER_GEOMETRY_CANARY_V1_RANGES,
         {"canary"},
     ),
+    HOPPER_GEOMETRY_COLLECTION_V1_PROFILE["name"]: (
+        HOPPER_GEOMETRY_COLLECTION_V1_PROFILE,
+        HOPPER_GEOMETRY_COLLECTION_V1_RANGES,
+        {"canary"},
+    ),
 }
 
 
@@ -235,6 +272,10 @@ def hopper_formal_profile_contract() -> dict[str, Any]:
 
 def hopper_geometry_canary_profile_contract() -> dict[str, Any]:
     return deepcopy(HOPPER_GEOMETRY_CANARY_V1_PROFILE)
+
+
+def hopper_geometry_collection_profile_contract() -> dict[str, Any]:
+    return deepcopy(HOPPER_GEOMETRY_COLLECTION_V1_PROFILE)
 
 
 def hopper_profile_contract(profile: str) -> dict[str, Any]:
@@ -316,7 +357,10 @@ def apply_hopper_episode_randomization(cfg: Any, value: dict[str, Any]) -> None:
     """Apply one validated probe before constructing the Isaac environment."""
     validate_hopper_episode_randomization(value)
     parameters = value["parameters"]
-    if value["profile"] == "hopper_geometry_canary_v1":
+    if value["profile"] in {
+        "hopper_geometry_canary_v1",
+        "hopper_geometry_collection_v1",
+    }:
         offset_x = float(parameters["hopper_offset_x_m"])
         offset_y = float(parameters["hopper_offset_y_m"])
         cfg.pile_xy_jitter = (0.0, 0.0)
@@ -375,6 +419,8 @@ __all__ = [
     "HOPPER_FORMAL_V3_RANGES",
     "HOPPER_GEOMETRY_CANARY_V1_PROFILE",
     "HOPPER_GEOMETRY_CANARY_V1_RANGES",
+    "HOPPER_GEOMETRY_COLLECTION_V1_PROFILE",
+    "HOPPER_GEOMETRY_COLLECTION_V1_RANGES",
     "HOPPER_RANDOMIZATION_PROFILE_SCHEMA",
     "HOPPER_RANDOMIZATION_PROFILES",
     "HOPPER_RANDOMIZATION_SPEC_SCHEMA",
@@ -383,6 +429,7 @@ __all__ = [
     "hopper_canary_profile_contract",
     "hopper_formal_profile_contract",
     "hopper_geometry_canary_profile_contract",
+    "hopper_geometry_collection_profile_contract",
     "hopper_profile_contract",
     "validate_hopper_episode_randomization",
 ]

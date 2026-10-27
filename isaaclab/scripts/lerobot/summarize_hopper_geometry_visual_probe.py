@@ -15,12 +15,9 @@ PROJECT_ROOT = Path(__file__).resolve().parents[3]
 sys.path.insert(0, str(PROJECT_ROOT / "isaaclab"))
 
 from lerobot_bridge import (  # noqa: E402
-    load_hopper_geometry_canary_plan,
+    load_hopper_geometry_visual_plan,
     load_hopper_staged_episode,
 )
-
-
-PROBE_INDICES = (0, 3, 6, 9, 12)
 
 
 def write_json(path: Path, value: dict[str, Any]) -> None:
@@ -38,7 +35,7 @@ def main() -> None:
     parser.add_argument("--output", type=Path, required=True)
     args = parser.parse_args()
 
-    plan, specs = load_hopper_geometry_canary_plan(args.plan)
+    plan, specs = load_hopper_geometry_visual_plan(args.plan)
     nominal_center = plan["sampling"]["nominal_hopper_center_xy_m"]
     source_commits: set[str] = set()
     action_digests: set[str] = set()
@@ -47,9 +44,8 @@ def main() -> None:
     available_memory: list[float] = []
     episodes: list[dict[str, Any]] = []
 
-    for probe_index, episode_index in enumerate(PROBE_INDICES):
-        spec = specs[episode_index]
-        plan_record = plan["episodes"][episode_index]
+    for probe_index, spec in enumerate(specs):
+        plan_record = plan["episodes"][probe_index]
         staging_dir = args.staging_root / f"probe_{probe_index:03d}"
         report_path = args.reports_dir / f"probe_{probe_index:03d}.json"
         manifest, arrays = load_hopper_staged_episode(staging_dir)
@@ -87,7 +83,7 @@ def main() -> None:
         episodes.append(
             {
                 "probe_index": probe_index,
-                "plan_episode_index": episode_index,
+                "plan_episode_index": probe_index,
                 "condition": plan_record["condition"],
                 "seed": spec["seed"],
                 "hopper_center_xy": expected_center,
@@ -102,9 +98,9 @@ def main() -> None:
             }
         )
 
-    if len(action_digests) != len(PROBE_INDICES):
+    if len(action_digests) != len(specs):
         raise ValueError("RGB geometry probes did not produce five action trajectories.")
-    if len(frame_digests) != len(PROBE_INDICES):
+    if len(frame_digests) != len(specs):
         raise ValueError("RGB geometry probes did not produce five distinct frame trees.")
     if len(source_commits) != 1:
         raise ValueError("RGB geometry probes were collected from different source commits.")

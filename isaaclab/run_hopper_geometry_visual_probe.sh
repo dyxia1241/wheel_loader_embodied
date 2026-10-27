@@ -6,12 +6,12 @@ MANIP_ROOT="$(dirname "$PROJECT_ROOT")"
 ISAACLAB_ROOT="${ISAACLAB_ROOT:-$MANIP_ROOT/IsaacLab}"
 ISAACLAB_ENV="${ISAACLAB_ENV:-$ISAACLAB_ROOT/env_isaaclab}"
 LEROBOT_ENV="${LEROBOT_ENV:-$MANIP_ROOT/env_lerobot}"
-PLAN_DIR="${HOPPER_GEOMETRY_PLAN_DIR:-$PROJECT_ROOT/isaaclab/data/lerobot_plans/hopper_geometry_canary_v1_15}"
+PLAN_DIR="${HOPPER_GEOMETRY_VISUAL_PLAN_DIR:-$PROJECT_ROOT/isaaclab/data/lerobot_plans/hopper_geometry_visual_v1_5}"
 STAGING_ROOT="${HOPPER_GEOMETRY_VISUAL_STAGING_ROOT:-$PROJECT_ROOT/isaaclab/data/lerobot_staging/hopper_geometry_visual_probe_v1_5}"
 LOG_DIR="${HOPPER_GEOMETRY_VISUAL_LOG_DIR:-$PROJECT_ROOT/isaaclab/logs/hopper_geometry_visual_probe_v1_5}"
 SUMMARY_REPORT="$LOG_DIR/summary.json"
 RESUME="${HOPPER_GEOMETRY_VISUAL_RESUME:-1}"
-PLAN_INDICES=(0 3 6 9 12)
+PLAN_INDICES=(0 1 2 3 4)
 
 if [[ ! -x "$ISAACLAB_ENV/bin/python" || ! -x "$LEROBOT_ENV/bin/python" ]]; then
   printf 'Missing isolated Isaac Lab or LeRobot environment.\n' >&2
@@ -27,8 +27,8 @@ fi
 "$PROJECT_ROOT/isaaclab/scripts/build_mobile_assets.sh"
 mkdir -p "$STAGING_ROOT" "$LOG_DIR/episodes" "$LOG_DIR/raw"
 "$LEROBOT_ENV/bin/python" \
-  "$PROJECT_ROOT/isaaclab/scripts/lerobot/generate_hopper_geometry_canary_plan.py" \
-  --seed-start 242 --output-dir "$PLAN_DIR" --replace
+  "$PROJECT_ROOT/isaaclab/scripts/lerobot/generate_hopper_geometry_visual_plan.py" \
+  --seed-start 342 --output-dir "$PLAN_DIR" --replace
 
 export OMNI_KIT_ACCEPT_EULA=yes
 export CUDA_VISIBLE_DEVICES="${CUDA_VISIBLE_DEVICES:-0}"

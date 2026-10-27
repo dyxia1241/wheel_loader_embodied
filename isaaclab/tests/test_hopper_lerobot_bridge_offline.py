@@ -29,6 +29,9 @@ from lerobot_bridge import (  # noqa: E402
     HOPPER_GEOMETRY_CANARY_EPISODES,
     HOPPER_GEOMETRY_CANARY_PLAN_SCHEMA,
     HOPPER_GEOMETRY_CANARY_V1_RANGES,
+    HOPPER_GEOMETRY_COLLECTION_V1_RANGES,
+    HOPPER_GEOMETRY_VISUAL_EPISODES,
+    HOPPER_GEOMETRY_VISUAL_PLAN_SCHEMA,
     HOPPER_STAGING_SCHEMA,
     apply_hopper_episode_randomization,
     build_hopper_episode_randomization,
@@ -37,11 +40,13 @@ from lerobot_bridge import (  # noqa: E402
     hopper_canary_profile_contract,
     hopper_formal_profile_contract,
     hopper_geometry_canary_profile_contract,
+    hopper_geometry_collection_profile_contract,
     hopper_profile_contract,
     load_hopper_collection_plan,
     load_hopper_canary_plan,
     load_hopper_formal_plan,
     load_hopper_geometry_canary_plan,
+    load_hopper_geometry_visual_plan,
     load_hopper_staged_episode,
     sha256_file,
     sha256_tree,
@@ -477,6 +482,62 @@ class HopperRandomizationTest(unittest.TestCase):
             self.assertEqual(
                 set(HOPPER_GEOMETRY_CANARY_V1_RANGES),
                 {"hopper_offset_x_m", "hopper_offset_y_m"},
+            )
+
+    def test_five_episode_geometry_visual_plan_round_trip(self) -> None:
+        positions = (
+            ("nominal", 0.0, 0.0),
+            ("x_minus", -0.30, 0.0),
+            ("x_plus", 0.15, 0.0),
+            ("y_near", 0.0, 0.25),
+            ("y_far", 0.0, -0.25),
+        )
+        with tempfile.TemporaryDirectory() as temp_dir:
+            root = Path(temp_dir)
+            episodes = []
+            for index, (condition, offset_x, offset_y) in enumerate(positions):
+                spec = build_hopper_episode_randomization(
+                    episode_index=index,
+                    seed=342 + index,
+                    parameters={
+                        "hopper_offset_x_m": offset_x,
+                        "hopper_offset_y_m": offset_y,
+                    },
+                    profile="hopper_geometry_collection_v1",
+                    split="canary",
+                )
+                filename = f"episode_{index:03d}.json"
+                (root / filename).write_text(json.dumps(spec), encoding="utf-8")
+                episodes.append(
+                    {
+                        "episode_index": index,
+                        "seed": spec["seed"],
+                        "split": "canary",
+                        "condition": condition,
+                        "spec_file": filename,
+                        "sha256": spec["sha256"],
+                    }
+                )
+            plan = {
+                "schema": HOPPER_GEOMETRY_VISUAL_PLAN_SCHEMA,
+                "profile": hopper_geometry_collection_profile_contract(),
+                "count": HOPPER_GEOMETRY_VISUAL_EPISODES,
+                "seed_start": 342,
+                "split_counts": {"canary": HOPPER_GEOMETRY_VISUAL_EPISODES},
+                "episodes": episodes,
+            }
+            plan["sha256"] = canonical_json_sha256(plan)
+            path = root / "plan.json"
+            path.write_text(json.dumps(plan), encoding="utf-8")
+            loaded, specs = load_hopper_geometry_visual_plan(path)
+            generic, generic_specs = load_hopper_collection_plan(path)
+            self.assertEqual(loaded, plan)
+            self.assertEqual(generic, plan)
+            self.assertEqual(specs, generic_specs)
+            self.assertEqual(len(specs), HOPPER_GEOMETRY_VISUAL_EPISODES)
+            self.assertEqual(
+                HOPPER_GEOMETRY_COLLECTION_V1_RANGES["hopper_offset_x_m"],
+                (-0.30, 0.15),
             )
 
 

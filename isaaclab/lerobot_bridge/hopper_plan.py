@@ -11,6 +11,7 @@ from .hopper_randomization import (
     hopper_canary_profile_contract,
     hopper_formal_profile_contract,
     hopper_geometry_canary_profile_contract,
+    hopper_geometry_collection_profile_contract,
     validate_hopper_episode_randomization,
 )
 
@@ -22,6 +23,8 @@ HOPPER_FORMAL_EPISODES = 30
 HOPPER_FORMAL_SPLIT_COUNTS = {"train": 24, "validation": 3, "test": 3}
 HOPPER_GEOMETRY_CANARY_PLAN_SCHEMA = "wheel_loader_hopper_geometry_canary_plan_v1"
 HOPPER_GEOMETRY_CANARY_EPISODES = 15
+HOPPER_GEOMETRY_VISUAL_PLAN_SCHEMA = "wheel_loader_hopper_geometry_visual_plan_v1"
+HOPPER_GEOMETRY_VISUAL_EPISODES = 5
 
 
 def _load_hopper_plan(
@@ -121,6 +124,18 @@ def load_hopper_geometry_canary_plan(
     )
 
 
+def load_hopper_geometry_visual_plan(
+    path: str | Path,
+) -> tuple[dict[str, Any], list[dict[str, Any]]]:
+    return _load_hopper_plan(
+        path,
+        expected_schema=HOPPER_GEOMETRY_VISUAL_PLAN_SCHEMA,
+        expected_count=HOPPER_GEOMETRY_VISUAL_EPISODES,
+        expected_profile=hopper_geometry_collection_profile_contract(),
+        expected_split_counts={"canary": HOPPER_GEOMETRY_VISUAL_EPISODES},
+    )
+
+
 def load_hopper_collection_plan(
     path: str | Path,
 ) -> tuple[dict[str, Any], list[dict[str, Any]]]:
@@ -133,6 +148,8 @@ def load_hopper_collection_plan(
         return load_hopper_formal_plan(plan_path)
     if schema == HOPPER_GEOMETRY_CANARY_PLAN_SCHEMA:
         return load_hopper_geometry_canary_plan(plan_path)
+    if schema == HOPPER_GEOMETRY_VISUAL_PLAN_SCHEMA:
+        return load_hopper_geometry_visual_plan(plan_path)
     raise ValueError(f"Unsupported hopper collection plan schema: {schema}.")
 
 
@@ -144,8 +161,11 @@ __all__ = [
     "HOPPER_FORMAL_SPLIT_COUNTS",
     "HOPPER_GEOMETRY_CANARY_EPISODES",
     "HOPPER_GEOMETRY_CANARY_PLAN_SCHEMA",
+    "HOPPER_GEOMETRY_VISUAL_EPISODES",
+    "HOPPER_GEOMETRY_VISUAL_PLAN_SCHEMA",
     "load_hopper_collection_plan",
     "load_hopper_canary_plan",
     "load_hopper_formal_plan",
     "load_hopper_geometry_canary_plan",
+    "load_hopper_geometry_visual_plan",
 ]

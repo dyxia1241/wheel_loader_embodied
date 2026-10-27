@@ -370,6 +370,62 @@ def main() -> None:
         env.close()
 
     if final_metrics is None or not bool(final_metrics["success"][0].item()):
+        failure_metrics = final_metrics or {}
+        phase_samples = [int(sample["expert_phase"]) for sample in samples]
+        failure_report = {
+            "schema": "wheel_loader_hopper_lerobot_collection_v2",
+            "status": "failed",
+            "failure_reason": "held_action_expert_did_not_succeed",
+            "seed": args_cli.seed,
+            "episode_index": (
+                None if episode_spec is None else int(episode_spec["episode_index"])
+            ),
+            "randomization_sha256": (
+                None if episode_spec is None else episode_spec["sha256"]
+            ),
+            "hopper_center_xy": [
+                round(float(value), 6) for value in task._hopper_center_xy
+            ],
+            "control_steps": completed_steps,
+            "expert_phase": int(task._expert_phase[0].item()),
+            "phase_first_samples": {
+                str(phase): phase_samples.index(phase)
+                for phase in sorted(set(phase_samples))
+            },
+            "phase_sample_counts": {
+                str(phase): phase_samples.count(phase)
+                for phase in sorted(set(phase_samples))
+            },
+            "final_recorded_phase": phase_samples[-1] if phase_samples else None,
+            "metric_keys": sorted(failure_metrics),
+            "contained_count": int(task._contained_count[0].item()),
+            "delivered_count": int(
+                failure_metrics.get(
+                    "delivered_count", torch.zeros(1, device=task.device)
+                )[0].item()
+            ),
+            "max_delivered_count": int(
+                failure_metrics.get(
+                    "max_delivered_count", torch.zeros(1, device=task.device)
+                )[0].item()
+            ),
+            "ever_entered_hopper_count": int(
+                failure_metrics.get(
+                    "ever_entered_hopper_count", torch.zeros(1, device=task.device)
+                )[0].item()
+            ),
+            "minimum_hopper_clearance_m": round(
+                float(
+                    failure_metrics.get(
+                        "minimum_hopper_clearance",
+                        torch.zeros(1, device=task.device),
+                    )[0].item()
+                ),
+                6,
+            ),
+            "training_started": False,
+        }
+        write_json(args_cli.report, failure_report)
         raise RuntimeError("The 15 Hz held-action V4 expert did not succeed.")
     if not samples or samples[-1]["action_repeat"] not in (1, 2):
         raise RuntimeError("Terminal V4 sample has an invalid action-hold length.")
