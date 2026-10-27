@@ -124,7 +124,7 @@ def build_task_contract(
     episode_spec: dict[str, Any] | None,
 ) -> dict[str, Any]:
     contract: dict[str, Any] = {
-        "schema": "wheel_loader_hopper_task_contract_v4_1",
+        "schema": "wheel_loader_hopper_task_contract_v4_2",
         "task_id": HOPPER_VISION_TASK_ID,
         "physics_dt": float(cfg.sim.dt),
         "decimation": int(cfg.decimation),
@@ -148,6 +148,7 @@ def build_task_contract(
         "delivered_speed_max": float(cfg.delivered_speed_max),
         "delivered_center_height_max": float(cfg.delivered_center_height_max),
         "hopper_layout_schema": HOPPER_SCHEMA,
+        "hopper_target_source": "episode_randomization_or_nominal_center",
         "expert": {
             "policy": "state_feedback_expert_target_hopper_v4_2_15hz_hold",
             "action_delta_limits": list(cfg.expert_action_delta_limits),
@@ -385,8 +386,10 @@ def main() -> None:
         PROJECT_ROOT / "isaaclab" / "lerobot_bridge" / "hopper_staging.py",
         PROJECT_ROOT / "isaaclab" / "lerobot_bridge" / "hopper_randomization.py",
         PROJECT_ROOT / "isaaclab" / "wheel_loader_task" / "hopper_vision_contract.py",
+        PROJECT_ROOT / "isaaclab" / "wheel_loader_task" / "hopper_layout.py",
         PROJECT_ROOT / "isaaclab" / "wheel_loader_task" / "wheel_loader_hopper_env.py",
         PROJECT_ROOT / "isaaclab" / "wheel_loader_task" / "wheel_loader_hopper_env_cfg.py",
+        PROJECT_ROOT / "isaaclab" / "wheel_loader_task" / "wheel_loader_hopper_scene_cfg.py",
         PROJECT_ROOT / "isaaclab" / "wheel_loader_task" / "wheel_loader_hopper_vision_env.py",
         PROJECT_ROOT / "isaaclab" / "wheel_loader_task" / "wheel_loader_hopper_vision_env_cfg.py",
     )
@@ -411,6 +414,9 @@ def main() -> None:
         "cameras_enabled": requested_enable_cameras,
         "num_envs": 1,
         "camera_count": 1,
+        "hopper_center_xy": [
+            round(float(value), 6) for value in task._hopper_center_xy
+        ],
         "samples": len(samples),
         "control_steps": completed_steps,
         "simulated_seconds": round(completed_steps / control_hz, 6),
@@ -472,6 +478,7 @@ def main() -> None:
         "randomization_sha256": (
             None if episode_spec is None else episode_spec["sha256"]
         ),
+        "hopper_center_xy": manifest["hopper_center_xy"],
         "samples": len(samples),
         "control_steps": completed_steps,
         "delivered_count": manifest["delivered_count"],
