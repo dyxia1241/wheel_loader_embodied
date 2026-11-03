@@ -41,6 +41,7 @@ from lerobot_bridge import (  # noqa: E402
     hopper_formal_profile_contract,
     hopper_geometry_canary_profile_contract,
     hopper_geometry_collection_profile_contract,
+    hopper_plan_staging_dirname,
     hopper_profile_contract,
     load_hopper_collection_plan,
     load_hopper_canary_plan,
@@ -55,6 +56,7 @@ from lerobot_bridge import (  # noqa: E402
 )
 from lerobot_bridge.contract import canonical_json_sha256  # noqa: E402
 from lerobot_bridge.hopper_staging import HOPPER_ARRAY_SPECS  # noqa: E402
+from act_pilot import validate_act_pilot_config  # noqa: E402
 
 
 def camera_contract() -> dict:
@@ -142,6 +144,27 @@ class HopperLeRobotContractTest(unittest.TestCase):
         self.assertEqual(contract["features"]["observation.state"]["shape"], [23])
         self.assertEqual(contract["features"]["action"]["shape"], [4])
         self.assertNotIn("sim.privileged_state", contract["training_inputs"])
+
+    def test_act_pilot_config_is_bounded_and_zero_training(self) -> None:
+        path = PROJECT_ROOT / "isaaclab/configs/act/hopper_act_pilot_v1.json"
+        config = json.loads(path.read_text(encoding="utf-8"))
+        validate_act_pilot_config(config)
+        self.assertEqual(config["dataset"]["train_episodes"], [0, 2])
+        self.assertEqual(config["dataset"]["holdout_episodes"], [1, 3, 4])
+        self.assertEqual(config["execution"]["optimizer_steps"], 0)
+
+        unsafe = json.loads(json.dumps(config))
+        unsafe["resources"]["isaac_concurrency_allowed"] = True
+        with self.assertRaisesRegex(ValueError, "resource"):
+            validate_act_pilot_config(unsafe)
+
+    def test_act_runner_is_disabled_without_execute(self) -> None:
+        source = (
+            PROJECT_ROOT / "isaaclab/scripts/lerobot/run_hopper_act_pilot.py"
+        ).read_text(encoding="utf-8")
+        self.assertIn("if not args.execute:", source)
+        self.assertIn('"ACT_PILOT_TRAINING_DISABLED "', source)
+        self.assertIn("torch.cuda.set_per_process_memory_fraction(0.70, 0)", source)
 
     def test_contract_hash_rejects_semantic_mutation(self) -> None:
         contract = dataset_contract()
@@ -535,6 +558,9 @@ class HopperRandomizationTest(unittest.TestCase):
             self.assertEqual(generic, plan)
             self.assertEqual(specs, generic_specs)
             self.assertEqual(len(specs), HOPPER_GEOMETRY_VISUAL_EPISODES)
+            self.assertEqual(hopper_plan_staging_dirname(plan, 0), "probe_000")
+            with self.assertRaisesRegex(ValueError, "outside"):
+                hopper_plan_staging_dirname(plan, HOPPER_GEOMETRY_VISUAL_EPISODES)
             self.assertEqual(
                 HOPPER_GEOMETRY_COLLECTION_V1_RANGES["hopper_offset_x_m"],
                 (-0.30, 0.15),

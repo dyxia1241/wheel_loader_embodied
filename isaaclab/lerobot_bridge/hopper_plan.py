@@ -27,6 +27,15 @@ HOPPER_GEOMETRY_VISUAL_PLAN_SCHEMA = "wheel_loader_hopper_geometry_visual_plan_v
 HOPPER_GEOMETRY_VISUAL_EPISODES = 5
 
 
+def hopper_plan_staging_dirname(plan: dict[str, Any], episode_index: int) -> str:
+    """Return the on-disk staging directory name for a versioned plan episode."""
+
+    if not isinstance(episode_index, int) or not 0 <= episode_index < plan.get("count", 0):
+        raise ValueError("Hopper staging episode index is outside the collection plan.")
+    prefix = "probe" if plan.get("schema") == HOPPER_GEOMETRY_VISUAL_PLAN_SCHEMA else "episode"
+    return f"{prefix}_{episode_index:03d}"
+
+
 def _load_hopper_plan(
     path: str | Path,
     *,
@@ -163,6 +172,7 @@ __all__ = [
     "HOPPER_GEOMETRY_CANARY_PLAN_SCHEMA",
     "HOPPER_GEOMETRY_VISUAL_EPISODES",
     "HOPPER_GEOMETRY_VISUAL_PLAN_SCHEMA",
+    "hopper_plan_staging_dirname",
     "load_hopper_collection_plan",
     "load_hopper_canary_plan",
     "load_hopper_formal_plan",

@@ -25,6 +25,7 @@ from lerobot_bridge import (  # noqa: E402
     HOPPER_DATASET_FPS,
     HOPPER_FORMAL_PLAN_SCHEMA,
     HOPPER_TASK_PROMPT,
+    hopper_plan_staging_dirname,
     load_hopper_collection_plan,
     load_hopper_staged_episode,
     sha256_file,
@@ -98,7 +99,8 @@ def main() -> None:
     )
     staging_root = args.staging_root.resolve()
     staging_dirs = [
-        staging_root / f"episode_{index:03d}" for index in range(plan["count"])
+        staging_root / hopper_plan_staging_dirname(plan, index)
+        for index in range(plan["count"])
     ]
     loaded = [load_hopper_staged_episode(path) for path in staging_dirs]
     manifests = [item[0] for item in loaded]
