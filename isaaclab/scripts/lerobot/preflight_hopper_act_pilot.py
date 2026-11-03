@@ -107,6 +107,7 @@ def main() -> None:
     )
 
     import torch
+    from torch.utils.data import DataLoader
     from lerobot.datasets.factory import resolve_delta_timestamps
     from lerobot.datasets.lerobot_dataset import LeRobotDataset, LeRobotDatasetMetadata
     from lerobot.policies.act.configuration_act import ACTConfig
@@ -142,8 +143,10 @@ def main() -> None:
         policy_cfg=act_config,
         dataset_stats=dataset.meta.stats,
     )
-    sample = dataset[0]
-    batch = preprocessor(sample)
+    # Match the real trainer: DataLoader creates the batch before the LeRobot
+    # processor normalizes and moves it to CUDA.
+    loader = DataLoader(dataset, batch_size=1, num_workers=0, shuffle=False)
+    batch = preprocessor(next(iter(loader)))
     expected_input_features = {
         config["dataset"]["image_key"],
         "observation.state",
@@ -231,7 +234,7 @@ def main() -> None:
             ensure_ascii=False,
         )
     )
-    del batch, sample, preprocessor, policy, dataset, metadata
+    del batch, loader, preprocessor, policy, dataset, metadata
     gc.collect()
     torch.cuda.empty_cache()
 
