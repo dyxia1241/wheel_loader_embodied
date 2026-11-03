@@ -108,7 +108,7 @@ def main() -> None:
     ):
         raise ValueError("ACT pilot plan is not a valid zero-training plan.")
     command = [
-        str(Path(sys.executable).resolve()),
+        sys.executable,
         str(Path(__file__).resolve()),
         "--config",
         str(args.config.resolve()),
