@@ -164,7 +164,7 @@ class HopperLeRobotContractTest(unittest.TestCase):
         ).read_text(encoding="utf-8")
         self.assertIn("if not args.execute:", source)
         self.assertIn('"ACT_PILOT_TRAINING_DISABLED "', source)
-        self.assertIn("torch.cuda.set_per_process_memory_fraction(0.70, 0)", source)
+        self.assertIn("torch.cuda.set_per_process_memory_fraction(0.65, 0)", source)
 
     def test_contract_hash_rejects_semantic_mutation(self) -> None:
         contract = dataset_contract()

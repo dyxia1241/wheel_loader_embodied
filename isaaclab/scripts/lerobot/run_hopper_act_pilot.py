@@ -155,7 +155,7 @@ def main() -> None:
     )
     import torch
 
-    torch.cuda.set_per_process_memory_fraction(0.70, 0)
+    torch.cuda.set_per_process_memory_fraction(0.65, 0)
     sys.argv = ["lerobot-train", *cli_arguments(config, plan)]
     from lerobot.scripts.lerobot_train import train
 
