@@ -53,8 +53,16 @@ def main() -> None:
 
     socket_path = args.socket.resolve()
     allowed_root = (PROJECT_ROOT / "isaaclab" / "logs").resolve()
-    if not socket_path.is_relative_to(allowed_root):
-        raise ValueError("ACT policy socket must stay under isaaclab/logs.")
+    allowed_temporary = (
+        socket_path.parent == Path("/tmp")
+        and socket_path.name.startswith("wheel_loader_act_")
+        and socket_path.suffix == ".sock"
+    )
+    if not socket_path.is_relative_to(allowed_root) and not allowed_temporary:
+        raise ValueError(
+            "ACT policy socket must stay under isaaclab/logs or use the "
+            "/tmp/wheel_loader_act_*.sock namespace."
+        )
     socket_path.parent.mkdir(parents=True, exist_ok=True)
     if socket_path.exists():
         if not socket_path.is_socket():
