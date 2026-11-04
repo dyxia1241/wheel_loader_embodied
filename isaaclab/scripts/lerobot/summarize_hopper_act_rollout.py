@@ -119,7 +119,8 @@ def main() -> None:
     state_max = np.asarray(state_stats["max"], dtype=np.float32)
     state_std = np.asarray(state_stats["std"], dtype=np.float32)
     outside = (trace["state"] < state_min) | (trace["state"] > state_max)
-    expert_root = expert["privileged_state"][:, :3]
+    # The first privileged fields store root position divided by ten.
+    expert_root = expert["privileged_state"][:, :3] * 10.0
     actual_root = trace["root_position_local"]
     nearest = nearest_expert_diagnostics(
         trace["state"],
@@ -128,6 +129,39 @@ def main() -> None:
         expert["action"],
         state_std,
     )
+
+    phase_zero = np.flatnonzero(expert["expert_phase"] == 0)
+    phase_one = np.flatnonzero(expert["expert_phase"] == 1)
+    if len(phase_zero) < 8 or len(phase_one) < 8:
+        raise ValueError("Expert reference lacks the settle-to-approach transition.")
+    settle_tail = phase_zero[-8:]
+    approach_head = phase_one[:8]
+    normalized_state = expert["observation_state"] / np.maximum(state_std, 1.0e-6)
+    transition_distances = np.linalg.norm(
+        normalized_state[settle_tail, None, :]
+        - normalized_state[None, approach_head, :],
+        axis=-1,
+    )
+    nearest_transition = np.argmin(transition_distances, axis=1)
+    paired_distances = transition_distances[
+        np.arange(len(settle_tail)), nearest_transition
+    ]
+    paired_approach = approach_head[nearest_transition]
+    paired_wheel_delta = np.abs(
+        expert["action"][settle_tail, 0] - expert["action"][paired_approach, 0]
+    )
+    transition_aliasing = {
+        "settle_tail_samples": settle_tail.tolist(),
+        "approach_match_samples": paired_approach.tolist(),
+        "normalized_state_distance_mean": float(paired_distances.mean()),
+        "normalized_state_distance_maximum": float(paired_distances.max()),
+        "wheel_action_delta_mean": float(paired_wheel_delta.mean()),
+        "settle_wheel_action_mean": float(expert["action"][settle_tail, 0].mean()),
+        "approach_wheel_action_mean": float(
+            expert["action"][paired_approach, 0].mean()
+        ),
+        "episode_time_or_phase_in_actor_state": False,
+    }
 
     expert_phase_counts = {
         str(int(phase)): int(np.sum(expert["expert_phase"] == phase))
@@ -150,6 +184,11 @@ def main() -> None:
         findings.append("raw_actions_required_safety_clipping")
     if nearest["action_l1_mean"] > 0.15:
         findings.append("actions_disagree_with_nearest_expert_states")
+    if (
+        transition_aliasing["normalized_state_distance_mean"] < 0.05
+        and transition_aliasing["wheel_action_delta_mean"] > 0.25
+    ):
+        findings.append("settle_to_approach_observation_action_aliasing")
 
     primary_failure = (
         "pre_scoop_acquisition_failure"
@@ -197,9 +236,10 @@ def main() -> None:
             "action_statistics": action_statistics(expert["action"]),
         },
         "nearest_expert_state_comparison": nearest,
+        "settle_to_approach_aliasing": transition_aliasing,
         "recommended_next_data": (
-            "Collect short corrective rollouts around approach, bucket entry, and curl; "
-            "prioritize states reached by the current ACT policy before increasing global data volume."
+            "Remove the deterministic settle prefix from policy supervision or add an explicit "
+            "time/subgoal signal, then retrain the same small ACT pilot before collecting more data."
         ),
         "training_started": False,
     }
