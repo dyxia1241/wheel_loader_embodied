@@ -1,0 +1,273 @@
+#!/usr/bin/env python3
+"""Run one resource-guarded ACT rollout in the headless V4 hopper task."""
+
+from __future__ import annotations
+
+import argparse
+import json
+import math
+import socket
+import subprocess
+import sys
+import threading
+import time
+from pathlib import Path
+from typing import Any
+
+from isaaclab.app import AppLauncher
+
+
+parser = argparse.ArgumentParser(description=__doc__)
+parser.add_argument("--socket", type=Path, required=True)
+parser.add_argument("--episode-spec", type=Path, required=True)
+parser.add_argument("--report", type=Path, required=True)
+parser.add_argument("--mode", choices=("normal", "zero_rgb"), default="normal")
+parser.add_argument("--max-control-steps", type=int, default=1350)
+parser.add_argument("--maximum-total-gpu-mib", type=int, default=18432)
+parser.add_argument("--minimum-available-ram-gib", type=float, default=6.0)
+AppLauncher.add_app_launcher_args(parser)
+parser.set_defaults(headless=True, device="cuda:0", enable_cameras=True)
+args_cli = parser.parse_args()
+
+app_launcher = AppLauncher(args_cli)
+simulation_app = app_launcher.app
+
+import gymnasium as gym
+import numpy as np
+import psutil
+import torch
+
+
+PROJECT_ROOT = Path(__file__).resolve().parents[3]
+sys.path.insert(0, str(PROJECT_ROOT / "isaaclab"))
+
+from lerobot_bridge import apply_hopper_episode_randomization, validate_hopper_episode_randomization  # noqa: E402
+from lerobot_bridge.act_ipc import request  # noqa: E402
+from wheel_loader_task import HOPPER_VISION_TASK_ID  # noqa: E402
+from wheel_loader_task.wheel_loader_hopper_vision_env_cfg import WheelLoaderHopperVisionEnvCfg  # noqa: E402
+
+
+def gpu_used_mib() -> int:
+    return int(
+        subprocess.run(
+            [
+                "nvidia-smi",
+                "--query-gpu=memory.used",
+                "--format=csv,noheader,nounits",
+                "-i",
+                "0",
+            ],
+            check=True,
+            capture_output=True,
+            text=True,
+        ).stdout.strip()
+    )
+
+
+class ResourceMonitor:
+    def __init__(self, maximum_gpu_mib: int, minimum_ram_gib: float) -> None:
+        self.maximum_gpu_mib = maximum_gpu_mib
+        self.minimum_ram_gib = minimum_ram_gib
+        self.peak_gpu_mib = 0
+        self.minimum_available_ram_gib = float("inf")
+        self.violation: str | None = None
+        self._stop = threading.Event()
+        self._thread = threading.Thread(target=self._run, daemon=True)
+
+    def start(self) -> None:
+        self._thread.start()
+
+    def stop(self) -> None:
+        self._stop.set()
+        self._thread.join(timeout=5)
+
+    def _run(self) -> None:
+        while not self._stop.wait(1.0):
+            try:
+                gpu = gpu_used_mib()
+                ram = psutil.virtual_memory().available / 1024**3
+                self.peak_gpu_mib = max(self.peak_gpu_mib, gpu)
+                self.minimum_available_ram_gib = min(self.minimum_available_ram_gib, ram)
+                if gpu > self.maximum_gpu_mib:
+                    self.violation = f"total GPU memory {gpu} MiB exceeded the gate"
+                    return
+                if ram < self.minimum_ram_gib:
+                    self.violation = f"available RAM {ram:.3f} GiB fell below the gate"
+                    return
+            except Exception as error:  # pragma: no cover - runtime guard
+                self.violation = repr(error)
+                return
+
+    def check(self) -> None:
+        if self.violation is not None:
+            raise RuntimeError(self.violation)
+
+    def report(self) -> dict[str, Any]:
+        return {
+            "peak_total_gpu_mib": self.peak_gpu_mib,
+            "minimum_available_ram_gib": (
+                None
+                if math.isinf(self.minimum_available_ram_gib)
+                else round(self.minimum_available_ram_gib, 3)
+            ),
+            "violation": self.violation,
+        }
+
+
+def write_json(path: Path, value: dict[str, Any]) -> None:
+    path.parent.mkdir(parents=True, exist_ok=True)
+    temporary = path.with_suffix(path.suffix + ".tmp")
+    temporary.write_text(json.dumps(value, indent=2) + "\n", encoding="utf-8")
+    temporary.replace(path)
+
+
+def metric(metrics: dict[str, torch.Tensor], name: str, default: float = 0.0) -> float:
+    value = metrics.get(name)
+    return default if value is None else float(value[0].item())
+
+
+def main() -> None:
+    if not 900 <= args_cli.max_control_steps <= 1350:
+        raise ValueError("ACT deployment is limited to 900-1350 control steps.")
+    episode_spec = json.loads(args_cli.episode_spec.read_text(encoding="utf-8"))
+    validate_hopper_episode_randomization(episode_spec)
+    cfg = WheelLoaderHopperVisionEnvCfg()
+    apply_hopper_episode_randomization(cfg, episode_spec)
+    cfg.seed = int(episode_spec["seed"])
+    cfg.scene.num_envs = 1
+    cfg.sim.device = args_cli.device
+    cfg.compute_final_obs = True
+
+    connection = socket.socket(socket.AF_UNIX, socket.SOCK_STREAM)
+    connection.settimeout(30.0)
+    connection.connect(str(args_cli.socket.resolve()))
+    handshake = request(connection, {"command": "hello"})
+    expected = {"state_dim": 23, "action_dim": 4, "image_shape_hwc": [240, 320, 3]}
+    for key, value in expected.items():
+        if handshake.get(key) != value:
+            raise ValueError(f"ACT server contract mismatch for {key}.")
+    request(connection, {"command": "reset"})
+
+    monitor = ResourceMonitor(
+        args_cli.maximum_total_gpu_mib, args_cli.minimum_available_ram_gib
+    )
+    monitor.start()
+    process = psutil.Process()
+    peak_rss = process.memory_info().rss
+    started = time.perf_counter()
+    env = gym.make(HOPPER_VISION_TASK_ID, cfg=cfg)
+    task = env.unwrapped
+    task.render_enabled = True
+    inference_ms: list[float] = []
+    action_deltas: list[float] = []
+    clipped_actions = 0
+    previous_action: np.ndarray | None = None
+    final_metrics: dict[str, torch.Tensor] = {}
+    termination_reason = "max_control_steps"
+    completed_steps = 0
+    episode_return = 0.0
+
+    def infer(observation: dict[str, Any]) -> torch.Tensor:
+        nonlocal clipped_actions, previous_action
+        state = observation["policy"]["state"][0].detach().cpu().numpy().astype(np.float32)
+        rgb = observation["policy"]["rgb"][0].detach().cpu().numpy().astype(np.uint8)
+        if args_cli.mode == "zero_rgb":
+            rgb = np.zeros_like(rgb)
+        response = request(connection, {"command": "act", "state": state, "rgb": rgb})
+        action = np.asarray(response["action"], dtype=np.float32)
+        if action.shape != (4,) or not np.isfinite(action).all():
+            raise RuntimeError("ACT server returned an invalid action.")
+        bounded = np.clip(action, -1.0, 1.0)
+        clipped_actions += int(not np.array_equal(action, bounded))
+        inference_ms.append(float(response["latency_ms"]))
+        if previous_action is not None:
+            action_deltas.append(float(np.linalg.norm(bounded - previous_action)))
+        previous_action = bounded.copy()
+        return torch.from_numpy(bounded).unsqueeze(0).to(task.device)
+
+    try:
+        observation, extras = env.reset(seed=int(episode_spec["seed"]))
+        held_action = infer(observation)
+        last_camera_frame = int(
+            extras["sensor_metadata"]["policy_camera"]["frame"][0].item()
+        )
+        with torch.inference_mode():
+            for _ in range(args_cli.max_control_steps):
+                monitor.check()
+                observation, reward, terminated, truncated, extras = env.step(held_action)
+                completed_steps += 1
+                episode_return += float(reward[0].item())
+                peak_rss = max(peak_rss, process.memory_info().rss)
+                final_metrics = extras.get("task_metrics", final_metrics)
+                if bool((terminated | truncated)[0].item()):
+                    if bool(final_metrics.get("success", torch.zeros(1, device=task.device))[0].item()):
+                        termination_reason = "success"
+                    elif bool(truncated[0].item()):
+                        termination_reason = "timeout"
+                    elif bool(final_metrics.get("hopper_safety_violation", torch.zeros(1, device=task.device))[0].item()):
+                        termination_reason = "hopper_safety_violation"
+                    elif bool(final_metrics.get("out_of_bounds", torch.zeros(1, device=task.device))[0].item()):
+                        termination_reason = "out_of_bounds"
+                    else:
+                        termination_reason = "terminated"
+                    break
+                camera_frame = int(
+                    extras["sensor_metadata"]["policy_camera"]["frame"][0].item()
+                )
+                if camera_frame != last_camera_frame:
+                    held_action = infer(observation)
+                    last_camera_frame = camera_frame
+    finally:
+        env.close()
+        monitor.stop()
+        try:
+            request(connection, {"command": "shutdown"})
+        finally:
+            connection.close()
+
+    monitor.check()
+    success = termination_reason == "success"
+    report = {
+        "schema": "wheel_loader_hopper_act_deployment_v1",
+        "status": "passed",
+        "rollout_outcome": "success" if success else "task_failed",
+        "task_success": success,
+        "termination_reason": termination_reason,
+        "mode": args_cli.mode,
+        "episode_index": int(episode_spec["episode_index"]),
+        "split": episode_spec["split"],
+        "seed": int(episode_spec["seed"]),
+        "randomization_sha256": episode_spec["sha256"],
+        "checkpoint_sha256": handshake["checkpoint_sha256"],
+        "selected_step": handshake["selected_step"],
+        "control_steps": completed_steps,
+        "policy_queries": len(inference_ms),
+        "return": round(episode_return, 6),
+        "max_delivered_count": int(metric(final_metrics, "max_delivered_count")),
+        "max_contained_count": int(metric(final_metrics, "max_contained_count")),
+        "minimum_hopper_clearance_m": round(
+            metric(final_metrics, "minimum_hopper_clearance", 100.0), 6
+        ),
+        "hopper_safety_violation": bool(metric(final_metrics, "hopper_safety_violation")),
+        "action_safety": {
+            "client_clipped_actions": clipped_actions,
+            "mean_action_delta_l2": float(np.mean(action_deltas or [0.0])),
+            "maximum_action_delta_l2": float(np.max(action_deltas or [0.0])),
+        },
+        "inference_ms": {
+            "mean": float(np.mean(inference_ms or [0.0])),
+            "maximum": float(np.max(inference_ms or [0.0])),
+        },
+        "resources": monitor.report()
+        | {"peak_isaac_process_rss_gib": round(peak_rss / 1024**3, 3)},
+        "wall_seconds": round(time.perf_counter() - started, 3),
+    }
+    write_json(args_cli.report, report)
+    print("ACT_DEPLOYMENT_RESULT " + json.dumps(report, ensure_ascii=False), flush=True)
+
+
+if __name__ == "__main__":
+    try:
+        main()
+    finally:
+        simulation_app.close()

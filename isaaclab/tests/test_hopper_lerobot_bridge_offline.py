@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import json
+import socket
 import sys
 import tempfile
 import unittest
@@ -61,6 +62,7 @@ from lerobot_bridge import (  # noqa: E402
     validate_hopper_episode_randomization,
 )
 from lerobot_bridge.contract import canonical_json_sha256  # noqa: E402
+from lerobot_bridge.act_ipc import receive_message, send_message  # noqa: E402
 from lerobot_bridge.hopper_staging import HOPPER_ARRAY_SPECS  # noqa: E402
 from act_pilot import validate_act_pilot_config  # noqa: E402
 from act_formal_pilot import (  # noqa: E402
@@ -142,6 +144,23 @@ def create_staging(root: Path, episode_spec: dict | None = None) -> None:
 
 
 class HopperLeRobotContractTest(unittest.TestCase):
+    def test_act_ipc_round_trip(self) -> None:
+        sender, receiver = socket.socketpair()
+        try:
+            payload = {
+                "command": "act",
+                "state": np.arange(23, dtype=np.float32),
+                "rgb": np.zeros((4, 4, 3), dtype=np.uint8),
+            }
+            send_message(sender, payload)
+            observed = receive_message(receiver)
+            self.assertEqual(observed["command"], "act")
+            np.testing.assert_array_equal(observed["state"], payload["state"])
+            np.testing.assert_array_equal(observed["rgb"], payload["rgb"])
+        finally:
+            sender.close()
+            receiver.close()
+
     def test_actor_projection_and_model_inputs(self) -> None:
         state = np.arange(156, dtype=np.float32)
         projected = extract_hopper_deployable_state(state)
