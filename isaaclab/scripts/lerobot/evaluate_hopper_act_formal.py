@@ -119,7 +119,10 @@ def altered_batch(batch: dict[str, Any], image_key: str, mode: str) -> dict[str,
         return result
     if mode == "shuffled_rgb":
         if image.shape[0] < 2:
-            raise ValueError("RGB shuffling requires an evaluation batch of at least two.")
+            # Preserve the final singleton instead of dropping a held-out frame.
+            # A horizontal flip is the deterministic visual mismatch fallback.
+            result[image_key] = torch.flip(image, dims=(-1,))
+            return result
         result[image_key] = torch.roll(image, shifts=1, dims=0)
         return result
     raise ValueError(f"Unknown visual evaluation mode: {mode}")
