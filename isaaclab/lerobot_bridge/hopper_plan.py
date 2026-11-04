@@ -12,6 +12,7 @@ from .hopper_randomization import (
     hopper_formal_profile_contract,
     hopper_geometry_canary_profile_contract,
     hopper_geometry_collection_profile_contract,
+    hopper_geometry_formal_profile_contract,
     validate_hopper_episode_randomization,
 )
 
@@ -25,6 +26,7 @@ HOPPER_GEOMETRY_CANARY_PLAN_SCHEMA = "wheel_loader_hopper_geometry_canary_plan_v
 HOPPER_GEOMETRY_CANARY_EPISODES = 15
 HOPPER_GEOMETRY_VISUAL_PLAN_SCHEMA = "wheel_loader_hopper_geometry_visual_plan_v1"
 HOPPER_GEOMETRY_VISUAL_EPISODES = 5
+HOPPER_GEOMETRY_FORMAL_PLAN_SCHEMA = "wheel_loader_hopper_geometry_formal_plan_v1"
 
 
 def hopper_plan_staging_dirname(plan: dict[str, Any], episode_index: int) -> str:
@@ -145,6 +147,25 @@ def load_hopper_geometry_visual_plan(
     )
 
 
+def load_hopper_geometry_formal_plan(
+    path: str | Path,
+) -> tuple[dict[str, Any], list[dict[str, Any]]]:
+    return _load_hopper_plan(
+        path,
+        expected_schema=HOPPER_GEOMETRY_FORMAL_PLAN_SCHEMA,
+        expected_count=HOPPER_FORMAL_EPISODES,
+        expected_profile=hopper_geometry_formal_profile_contract(),
+        expected_split_counts=HOPPER_FORMAL_SPLIT_COUNTS,
+    )
+
+
+def is_hopper_formal_plan(plan: dict[str, Any]) -> bool:
+    return plan.get("schema") in {
+        HOPPER_FORMAL_PLAN_SCHEMA,
+        HOPPER_GEOMETRY_FORMAL_PLAN_SCHEMA,
+    }
+
+
 def load_hopper_collection_plan(
     path: str | Path,
 ) -> tuple[dict[str, Any], list[dict[str, Any]]]:
@@ -159,6 +180,8 @@ def load_hopper_collection_plan(
         return load_hopper_geometry_canary_plan(plan_path)
     if schema == HOPPER_GEOMETRY_VISUAL_PLAN_SCHEMA:
         return load_hopper_geometry_visual_plan(plan_path)
+    if schema == HOPPER_GEOMETRY_FORMAL_PLAN_SCHEMA:
+        return load_hopper_geometry_formal_plan(plan_path)
     raise ValueError(f"Unsupported hopper collection plan schema: {schema}.")
 
 
@@ -172,10 +195,13 @@ __all__ = [
     "HOPPER_GEOMETRY_CANARY_PLAN_SCHEMA",
     "HOPPER_GEOMETRY_VISUAL_EPISODES",
     "HOPPER_GEOMETRY_VISUAL_PLAN_SCHEMA",
+    "HOPPER_GEOMETRY_FORMAL_PLAN_SCHEMA",
     "hopper_plan_staging_dirname",
+    "is_hopper_formal_plan",
     "load_hopper_collection_plan",
     "load_hopper_canary_plan",
     "load_hopper_formal_plan",
     "load_hopper_geometry_canary_plan",
     "load_hopper_geometry_visual_plan",
+    "load_hopper_geometry_formal_plan",
 ]

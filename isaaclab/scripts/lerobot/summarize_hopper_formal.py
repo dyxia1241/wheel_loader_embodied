@@ -16,7 +16,8 @@ sys.path.insert(0, str(PROJECT_ROOT / "isaaclab"))
 from lerobot_bridge import (  # noqa: E402
     HOPPER_FORMAL_EPISODES,
     HOPPER_FORMAL_SPLIT_COUNTS,
-    load_hopper_formal_plan,
+    is_hopper_formal_plan,
+    load_hopper_collection_plan,
 )
 
 
@@ -48,7 +49,9 @@ def main() -> None:
     parser.add_argument("--output", type=Path, required=True)
     args = parser.parse_args()
 
-    plan, specs = load_hopper_formal_plan(args.plan)
+    plan, specs = load_hopper_collection_plan(args.plan)
+    if not is_hopper_formal_plan(plan):
+        raise ValueError("Expected a formal hopper collection plan.")
     conversion = load_json(args.conversion_report)
     validation = load_json(args.validation_report)
     collection_reports = [

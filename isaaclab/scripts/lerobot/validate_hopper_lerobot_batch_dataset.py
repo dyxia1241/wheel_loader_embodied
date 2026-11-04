@@ -23,7 +23,7 @@ sys.path.insert(0, str(PROJECT_ROOT / "isaaclab"))
 from lerobot_bridge import (  # noqa: E402
     HOPPER_ACTION_NAMES,
     HOPPER_DATASET_FPS,
-    HOPPER_FORMAL_PLAN_SCHEMA,
+    is_hopper_formal_plan,
     HOPPER_TASK_PROMPT,
     hopper_plan_staging_dirname,
     load_hopper_collection_plan,
@@ -86,7 +86,7 @@ def main() -> None:
     plan_path = args.plan.resolve()
     plan, specs = load_hopper_collection_plan(plan_path)
     episode_count = int(plan["count"])
-    formal = plan["schema"] == HOPPER_FORMAL_PLAN_SCHEMA
+    formal = is_hopper_formal_plan(plan)
     expected_conversion_schema = (
         HOPPER_FORMAL_CONVERSION_REPORT_SCHEMA
         if formal

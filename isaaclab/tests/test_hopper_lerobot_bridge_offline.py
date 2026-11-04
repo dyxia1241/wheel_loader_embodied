@@ -30,6 +30,7 @@ from lerobot_bridge import (  # noqa: E402
     HOPPER_GEOMETRY_CANARY_PLAN_SCHEMA,
     HOPPER_GEOMETRY_CANARY_V1_RANGES,
     HOPPER_GEOMETRY_COLLECTION_V1_RANGES,
+    HOPPER_GEOMETRY_FORMAL_PLAN_SCHEMA,
     HOPPER_GEOMETRY_VISUAL_EPISODES,
     HOPPER_GEOMETRY_VISUAL_PLAN_SCHEMA,
     HOPPER_STAGING_SCHEMA,
@@ -37,10 +38,13 @@ from lerobot_bridge import (  # noqa: E402
     build_hopper_episode_randomization,
     build_hopper_dataset_contract,
     extract_hopper_deployable_state,
+    feature_statistics,
     hopper_canary_profile_contract,
     hopper_formal_profile_contract,
     hopper_geometry_canary_profile_contract,
     hopper_geometry_collection_profile_contract,
+    hopper_geometry_formal_profile_contract,
+    is_hopper_formal_plan,
     hopper_plan_staging_dirname,
     hopper_profile_contract,
     load_hopper_collection_plan,
@@ -48,7 +52,9 @@ from lerobot_bridge import (  # noqa: E402
     load_hopper_formal_plan,
     load_hopper_geometry_canary_plan,
     load_hopper_geometry_visual_plan,
+    load_hopper_geometry_formal_plan,
     load_hopper_staged_episode,
+    split_episode_indices,
     sha256_file,
     sha256_tree,
     validate_hopper_dataset_contract,
@@ -165,6 +171,24 @@ class HopperLeRobotContractTest(unittest.TestCase):
         self.assertIn("if not args.execute:", source)
         self.assertIn('"ACT_PILOT_TRAINING_DISABLED "', source)
         self.assertIn("torch.cuda.set_per_process_memory_fraction(0.65, 0)", source)
+
+    def test_train_only_normalization_helpers(self) -> None:
+        specs = [
+            {"episode_index": 0, "split": "train"},
+            {"episode_index": 1, "split": "validation"},
+            {"episode_index": 2, "split": "test"},
+        ]
+        self.assertEqual(
+            split_episode_indices(specs),
+            {"train": [0], "validation": [1], "test": [2]},
+        )
+        statistics = feature_statistics(
+            np.asarray([[1.0, 2.0], [3.0, 2.0]], dtype=np.float32),
+            ["moving", "constant"],
+        )
+        self.assertEqual(statistics["count"], 2)
+        self.assertEqual(statistics["mean"], [2.0, 2.0])
+        self.assertEqual(statistics["zero_std_indices"], [1])
 
     def test_contract_hash_rejects_semantic_mutation(self) -> None:
         contract = dataset_contract()
@@ -565,6 +589,58 @@ class HopperRandomizationTest(unittest.TestCase):
                 HOPPER_GEOMETRY_COLLECTION_V1_RANGES["hopper_offset_x_m"],
                 (-0.30, 0.15),
             )
+
+    def test_thirty_episode_geometry_formal_plan_round_trip(self) -> None:
+        with tempfile.TemporaryDirectory() as temp_dir:
+            root = Path(temp_dir)
+            episodes = []
+            for index in range(HOPPER_FORMAL_EPISODES):
+                if index in {8, 18, 28}:
+                    split = "validation"
+                elif index in {9, 19, 29}:
+                    split = "test"
+                else:
+                    split = "train"
+                spec = build_hopper_episode_randomization(
+                    episode_index=index,
+                    seed=5200 + index,
+                    parameters={
+                        "hopper_offset_x_m": -0.29 + 0.014 * index,
+                        "hopper_offset_y_m": -0.24 + 0.016 * index,
+                    },
+                    profile="hopper_geometry_formal_v1",
+                    split=split,
+                )
+                filename = f"episode_{index:03d}.json"
+                (root / filename).write_text(json.dumps(spec), encoding="utf-8")
+                episodes.append(
+                    {
+                        "episode_index": index,
+                        "seed": spec["seed"],
+                        "split": split,
+                        "condition": "test",
+                        "spec_file": filename,
+                        "sha256": spec["sha256"],
+                    }
+                )
+            plan = {
+                "schema": HOPPER_GEOMETRY_FORMAL_PLAN_SCHEMA,
+                "profile": hopper_geometry_formal_profile_contract(),
+                "count": HOPPER_FORMAL_EPISODES,
+                "seed_start": 5200,
+                "split_counts": HOPPER_FORMAL_SPLIT_COUNTS,
+                "episodes": episodes,
+            }
+            plan["sha256"] = canonical_json_sha256(plan)
+            path = root / "plan.json"
+            path.write_text(json.dumps(plan), encoding="utf-8")
+            loaded, specs = load_hopper_geometry_formal_plan(path)
+            generic, generic_specs = load_hopper_collection_plan(path)
+            self.assertEqual(loaded, plan)
+            self.assertEqual(generic, plan)
+            self.assertEqual(specs, generic_specs)
+            self.assertTrue(is_hopper_formal_plan(plan))
+            self.assertEqual(len(specs), HOPPER_FORMAL_EPISODES)
 
 
 if __name__ == "__main__":

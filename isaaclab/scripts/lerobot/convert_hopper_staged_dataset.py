@@ -23,7 +23,7 @@ from lerobot_bridge import (  # noqa: E402
     HOPPER_DATASET_FPS,
     HOPPER_TASK_PROMPT,
     hopper_lerobot_features,
-    HOPPER_FORMAL_PLAN_SCHEMA,
+    is_hopper_formal_plan,
     hopper_plan_staging_dirname,
     load_hopper_collection_plan,
     load_hopper_staged_episode,
@@ -79,7 +79,7 @@ def main() -> None:
 
     plan_path = args.plan.resolve()
     plan, specs = load_hopper_collection_plan(plan_path)
-    formal = plan["schema"] == HOPPER_FORMAL_PLAN_SCHEMA
+    formal = is_hopper_formal_plan(plan)
     report_schema = (
         HOPPER_FORMAL_CONVERSION_REPORT_SCHEMA
         if formal

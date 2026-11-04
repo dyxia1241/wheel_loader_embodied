@@ -228,6 +228,31 @@ HOPPER_GEOMETRY_COLLECTION_V1_PROFILE["sha256"] = canonical_json_sha256(
     HOPPER_GEOMETRY_COLLECTION_V1_PROFILE
 )
 
+HOPPER_GEOMETRY_FORMAL_V1_PROFILE: dict[str, Any] = {
+    "schema": HOPPER_RANDOMIZATION_PROFILE_SCHEMA,
+    "name": "hopper_geometry_formal_v1",
+    "sampling": "bounded_target_position_formal_30",
+    "parameters": deepcopy(HOPPER_GEOMETRY_COLLECTION_V1_PROFILE["parameters"]),
+    "fixed": deepcopy(HOPPER_GEOMETRY_COLLECTION_V1_PROFILE["fixed"]),
+    "task_space_semantics": deepcopy(
+        HOPPER_GEOMETRY_COLLECTION_V1_PROFILE["task_space_semantics"]
+    ),
+    "derived_from": {
+        "profile": "hopper_geometry_collection_v1",
+        "accepted_axis_probes": [
+            [-0.30, 0.0],
+            [0.15, 0.0],
+            [0.0, -0.25],
+            [0.0, 0.25],
+        ],
+        "interior_sampling": "elliptical_golden_angle",
+        "physical_source_robot_camera_and_lighting_fixed": True,
+    },
+}
+HOPPER_GEOMETRY_FORMAL_V1_PROFILE["sha256"] = canonical_json_sha256(
+    HOPPER_GEOMETRY_FORMAL_V1_PROFILE
+)
+
 HOPPER_RANDOMIZATION_PROFILES = {
     HOPPER_CANARY_V1_PROFILE["name"]: (
         HOPPER_CANARY_V1_PROFILE,
@@ -259,6 +284,11 @@ HOPPER_RANDOMIZATION_PROFILES = {
         HOPPER_GEOMETRY_COLLECTION_V1_RANGES,
         {"canary"},
     ),
+    HOPPER_GEOMETRY_FORMAL_V1_PROFILE["name"]: (
+        HOPPER_GEOMETRY_FORMAL_V1_PROFILE,
+        HOPPER_GEOMETRY_COLLECTION_V1_RANGES,
+        {"train", "validation", "test"},
+    ),
 }
 
 
@@ -276,6 +306,10 @@ def hopper_geometry_canary_profile_contract() -> dict[str, Any]:
 
 def hopper_geometry_collection_profile_contract() -> dict[str, Any]:
     return deepcopy(HOPPER_GEOMETRY_COLLECTION_V1_PROFILE)
+
+
+def hopper_geometry_formal_profile_contract() -> dict[str, Any]:
+    return deepcopy(HOPPER_GEOMETRY_FORMAL_V1_PROFILE)
 
 
 def hopper_profile_contract(profile: str) -> dict[str, Any]:
@@ -360,6 +394,7 @@ def apply_hopper_episode_randomization(cfg: Any, value: dict[str, Any]) -> None:
     if value["profile"] in {
         "hopper_geometry_canary_v1",
         "hopper_geometry_collection_v1",
+        "hopper_geometry_formal_v1",
     }:
         offset_x = float(parameters["hopper_offset_x_m"])
         offset_y = float(parameters["hopper_offset_y_m"])

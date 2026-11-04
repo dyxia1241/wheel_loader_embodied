@@ -6,18 +6,39 @@ MANIP_ROOT="$(dirname "$PROJECT_ROOT")"
 ISAACLAB_ROOT="${ISAACLAB_ROOT:-$MANIP_ROOT/IsaacLab}"
 ISAACLAB_ENV="${ISAACLAB_ENV:-$ISAACLAB_ROOT/env_isaaclab}"
 LEROBOT_ENV="${LEROBOT_ENV:-$MANIP_ROOT/env_lerobot}"
-SEED_START="${HOPPER_FORMAL_SEED_START:-142}"
+FORMAL_KIND="${HOPPER_FORMAL_KIND:-lighting_v3}"
+if [[ "$FORMAL_KIND" == "geometry_v1" ]]; then
+  SEED_START="${HOPPER_FORMAL_SEED_START:-5200}"
+  PLAN_GENERATOR="generate_hopper_geometry_formal_plan.py"
+  PLAN_DIR_DEFAULT="$PROJECT_ROOT/isaaclab/data/lerobot_plans/hopper_geometry_formal_v1_30"
+  STAGING_ROOT_DEFAULT="$PROJECT_ROOT/isaaclab/data/lerobot_staging/hopper_geometry_formal_v1_30"
+  DATASET_DIR_DEFAULT="$PROJECT_ROOT/isaaclab/data/lerobot/wheel_loader_hopper_rgb_geometry_formal_v1_30"
+  LOG_DIR_DEFAULT="$PROJECT_ROOT/isaaclab/logs/hopper_lerobot_geometry_formal_v1_30"
+  REPO_ID="local/wheel_loader_hopper_rgb_geometry_formal_v1_30"
+elif [[ "$FORMAL_KIND" == "lighting_v3" ]]; then
+  SEED_START="${HOPPER_FORMAL_SEED_START:-142}"
+  PLAN_GENERATOR="generate_hopper_formal_plan.py"
+  PLAN_DIR_DEFAULT="$PROJECT_ROOT/isaaclab/data/lerobot_plans/hopper_formal_v3_30"
+  STAGING_ROOT_DEFAULT="$PROJECT_ROOT/isaaclab/data/lerobot_staging/hopper_formal_v3_30"
+  DATASET_DIR_DEFAULT="$PROJECT_ROOT/isaaclab/data/lerobot/wheel_loader_hopper_rgb_formal_v3_30"
+  LOG_DIR_DEFAULT="$PROJECT_ROOT/isaaclab/logs/hopper_lerobot_formal_v3_30"
+  REPO_ID="local/wheel_loader_hopper_rgb_formal_v3_30"
+else
+  printf 'Unsupported HOPPER_FORMAL_KIND: %s\n' "$FORMAL_KIND" >&2
+  exit 2
+fi
 MAX_CONTROL_STEPS="${HOPPER_FORMAL_MAX_CONTROL_STEPS:-1350}"
 RESUME="${HOPPER_FORMAL_RESUME:-1}"
 START_INDEX="${HOPPER_FORMAL_START_INDEX:-0}"
 END_INDEX="${HOPPER_FORMAL_END_INDEX:-30}"
-PLAN_DIR="${HOPPER_FORMAL_PLAN_DIR:-$PROJECT_ROOT/isaaclab/data/lerobot_plans/hopper_formal_v3_30}"
-STAGING_ROOT="${HOPPER_FORMAL_STAGING_ROOT:-$PROJECT_ROOT/isaaclab/data/lerobot_staging/hopper_formal_v3_30}"
-DATASET_DIR="${HOPPER_FORMAL_DATASET_DIR:-$PROJECT_ROOT/isaaclab/data/lerobot/wheel_loader_hopper_rgb_formal_v3_30}"
-LOG_DIR="${HOPPER_FORMAL_LOG_DIR:-$PROJECT_ROOT/isaaclab/logs/hopper_lerobot_formal_v3_30}"
+PLAN_DIR="${HOPPER_FORMAL_PLAN_DIR:-$PLAN_DIR_DEFAULT}"
+STAGING_ROOT="${HOPPER_FORMAL_STAGING_ROOT:-$STAGING_ROOT_DEFAULT}"
+DATASET_DIR="${HOPPER_FORMAL_DATASET_DIR:-$DATASET_DIR_DEFAULT}"
+LOG_DIR="${HOPPER_FORMAL_LOG_DIR:-$LOG_DIR_DEFAULT}"
 CONVERSION_REPORT="$LOG_DIR/conversion.json"
 VALIDATION_REPORT="$LOG_DIR/validation.json"
 SUMMARY_REPORT="$LOG_DIR/summary.json"
+NORMALIZATION_REPORT="$LOG_DIR/train_normalization.json"
 EPISODE_COUNT=30
 
 if [[ ! -x "$ISAACLAB_ENV/bin/python" || ! -x "$LEROBOT_ENV/bin/python" ]]; then
@@ -54,7 +75,7 @@ fi
 "$PROJECT_ROOT/isaaclab/scripts/build_mobile_assets.sh"
 mkdir -p "$LOG_DIR/episodes" "$LOG_DIR/raw" "$STAGING_ROOT"
 "$LEROBOT_ENV/bin/python" \
-  "$PROJECT_ROOT/isaaclab/scripts/lerobot/generate_hopper_formal_plan.py" \
+  "$PROJECT_ROOT/isaaclab/scripts/lerobot/$PLAN_GENERATOR" \
   --seed-start "$SEED_START" \
   --output-dir "$PLAN_DIR" \
   --replace
@@ -234,7 +255,7 @@ export HF_DATASETS_OFFLINE=1
   --staging-root "$STAGING_ROOT" \
   --output-dir "$DATASET_DIR" \
   --report "$CONVERSION_REPORT" \
-  --repo-id "local/wheel_loader_hopper_rgb_formal_v3_30" \
+  --repo-id "$REPO_ID" \
   --replace
 
 "$LEROBOT_ENV/bin/python" \
@@ -254,5 +275,12 @@ export HF_DATASETS_OFFLINE=1
   --validation-report "$VALIDATION_REPORT" \
   --output "$SUMMARY_REPORT"
 
-printf 'HOPPER_FORMAL_GATE_PASS summary=%s dataset=%s episodes=%s\n' \
-  "$SUMMARY_REPORT" "$DATASET_DIR" "$EPISODE_COUNT"
+"$LEROBOT_ENV/bin/python" \
+  "$PROJECT_ROOT/isaaclab/scripts/lerobot/compute_hopper_train_normalization.py" \
+  --plan "$PLAN_DIR/plan.json" \
+  --dataset-dir "$DATASET_DIR" \
+  --validation-report "$VALIDATION_REPORT" \
+  --output "$NORMALIZATION_REPORT"
+
+printf 'HOPPER_FORMAL_GATE_PASS summary=%s dataset=%s normalization=%s episodes=%s\n' \
+  "$SUMMARY_REPORT" "$DATASET_DIR" "$NORMALIZATION_REPORT" "$EPISODE_COUNT"
