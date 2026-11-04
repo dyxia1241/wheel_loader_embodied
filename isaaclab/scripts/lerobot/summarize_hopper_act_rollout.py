@@ -184,23 +184,41 @@ def main() -> None:
         findings.append("raw_actions_required_safety_clipping")
     if nearest["action_l1_mean"] > 0.15:
         findings.append("actions_disagree_with_nearest_expert_states")
+    policy_start_frame = int(
+        deployment.get("deployment_contract", {}).get("policy_start_frame", 0)
+    )
     if (
-        transition_aliasing["normalized_state_distance_mean"] < 0.05
+        policy_start_frame == 0
+        and transition_aliasing["normalized_state_distance_mean"] < 0.05
         and transition_aliasing["wheel_action_delta_mean"] > 0.25
     ):
         findings.append("settle_to_approach_observation_action_aliasing")
+    if deployment.get("hopper_safety_violation") is True:
+        findings.append("post_acquisition_hopper_safety_violation")
 
-    primary_failure = (
-        "pre_scoop_acquisition_failure"
-        if actual_max_contained == 0
-        else "post_acquisition_task_failure"
-    )
+    if actual_max_contained == 0:
+        primary_failure = "pre_scoop_acquisition_failure"
+        recommended_next_data = (
+            "Add targeted approach and scoop recovery demonstrations before expanding the dataset."
+        )
+    elif deployment.get("hopper_safety_violation") is True:
+        primary_failure = "post_acquisition_hopper_safety_failure"
+        recommended_next_data = (
+            "Add targeted post-acquisition transport and dump demonstrations with larger hopper "
+            "clearance margins; retain the existing settle crop and warm-up contract."
+        )
+    else:
+        primary_failure = "post_acquisition_task_failure"
+        recommended_next_data = (
+            "Add targeted post-acquisition recovery demonstrations around the first failed phase."
+        )
     report = {
         "schema": "wheel_loader_hopper_act_rollout_diagnosis_v1",
         "status": "passed",
         "episode_index": deployment["episode_index"],
         "split": deployment["split"],
         "checkpoint_sha256": deployment["checkpoint_sha256"],
+        "deployment_contract": deployment.get("deployment_contract", {}),
         "primary_failure": primary_failure,
         "findings": findings,
         "actual_rollout": {
@@ -237,10 +255,7 @@ def main() -> None:
         },
         "nearest_expert_state_comparison": nearest,
         "settle_to_approach_aliasing": transition_aliasing,
-        "recommended_next_data": (
-            "Remove the deterministic settle prefix from policy supervision or add an explicit "
-            "time/subgoal signal, then retrain the same small ACT pilot before collecting more data."
-        ),
+        "recommended_next_data": recommended_next_data,
         "training_started": False,
     }
     write_json(args.report, report)
