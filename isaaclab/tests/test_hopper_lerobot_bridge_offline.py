@@ -63,6 +63,10 @@ from lerobot_bridge import (  # noqa: E402
 from lerobot_bridge.contract import canonical_json_sha256  # noqa: E402
 from lerobot_bridge.hopper_staging import HOPPER_ARRAY_SPECS  # noqa: E402
 from act_pilot import validate_act_pilot_config  # noqa: E402
+from act_formal_pilot import (  # noqa: E402
+    train_only_stats,
+    validate_config as validate_formal_act_config,
+)
 
 
 def camera_contract() -> dict:
@@ -171,6 +175,64 @@ class HopperLeRobotContractTest(unittest.TestCase):
         self.assertIn("if not args.execute:", source)
         self.assertIn('"ACT_PILOT_TRAINING_DISABLED "', source)
         self.assertIn("torch.cuda.set_per_process_memory_fraction(0.65, 0)", source)
+
+    def test_formal_act_config_is_split_and_resource_bounded(self) -> None:
+        path = PROJECT_ROOT / "isaaclab/configs/act/hopper_act_geometry_formal_v1.json"
+        config = json.loads(path.read_text(encoding="utf-8"))
+        validate_formal_act_config(config)
+        self.assertEqual(len(config["dataset"]["train_episodes"]), 24)
+        self.assertEqual(len(config["dataset"]["validation_episodes"]), 3)
+        self.assertEqual(len(config["dataset"]["test_episodes"]), 3)
+        self.assertLessEqual(config["resources"]["maximum_total_gpu_mib"], 18432)
+        unsafe = json.loads(json.dumps(config))
+        unsafe["dataset"]["train_episodes"].append(8)
+        with self.assertRaises(ValueError):
+            validate_formal_act_config(unsafe)
+
+    def test_formal_act_stats_exclude_full_dataset_metadata(self) -> None:
+        normalization = {
+            "status": "passed",
+            "split": {"train_frames": 7},
+            "normalization": {
+                "observation.images.policy_camera": {
+                    "mean": [0.485, 0.456, 0.406],
+                    "std": [0.229, 0.224, 0.225],
+                },
+                "observation.state": {
+                    "shape": [23],
+                    "count": 7,
+                    "mean": [0.0] * 23,
+                    "std": [1.0] * 23,
+                    "min": [-1.0] * 23,
+                    "max": [1.0] * 23,
+                },
+                "action": {
+                    "shape": [4],
+                    "count": 7,
+                    "mean": [0.0] * 4,
+                    "std": [1.0] * 4,
+                    "min": [-1.0] * 4,
+                    "max": [1.0] * 4,
+                },
+            },
+            "leakage_audit": {
+                "full_dataset_meta_stats_ignored": True,
+                "validation_frames_used": 0,
+                "test_frames_used": 0,
+                "passed": True,
+            },
+            "training_started": False,
+        }
+        stats = train_only_stats(normalization)
+        self.assertEqual(
+            set(stats),
+            {"observation.images.policy_camera", "observation.state", "action"},
+        )
+        self.assertEqual(stats["observation.state"]["count"], [7])
+        self.assertEqual(
+            stats["observation.images.policy_camera"]["mean"],
+            [[[0.485]], [[0.456]], [[0.406]]],
+        )
 
     def test_train_only_normalization_helpers(self) -> None:
         specs = [
