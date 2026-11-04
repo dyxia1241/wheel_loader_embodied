@@ -208,6 +208,17 @@ class HopperLeRobotContractTest(unittest.TestCase):
         with self.assertRaises(ValueError):
             validate_formal_act_config(unsafe)
 
+    def test_formal_act_v2_binds_settle_crop_to_deployment_warmup(self) -> None:
+        path = PROJECT_ROOT / "isaaclab/configs/act/hopper_act_geometry_formal_v2.json"
+        config = json.loads(path.read_text(encoding="utf-8"))
+        validate_formal_act_config(config)
+        self.assertEqual(config["dataset"]["policy_start_frame"], 48)
+        self.assertEqual(config["deployment"]["warmup_control_steps"], 96)
+        unsafe = json.loads(json.dumps(config))
+        unsafe["deployment"]["warmup_control_steps"] = 95
+        with self.assertRaisesRegex(ValueError, "warm-up"):
+            validate_formal_act_config(unsafe)
+
     def test_formal_act_stats_exclude_full_dataset_metadata(self) -> None:
         normalization = {
             "status": "passed",

@@ -150,6 +150,17 @@ def deterministic_subset(dataset: Any, sample_count: int) -> Any:
     return Subset(dataset, indices)
 
 
+def policy_supervision_subset(dataset: Any, minimum_frame_index: int) -> Any:
+    """Exclude the deterministic reset/settle prefix from policy supervision."""
+    from torch.utils.data import Subset
+
+    frame_indices = np.asarray(dataset.hf_dataset["frame_index"], dtype=np.int64)
+    indices = np.flatnonzero(frame_indices >= minimum_frame_index).tolist()
+    if not indices:
+        raise ValueError("ACT settle crop removed every dataset sample.")
+    return Subset(dataset, indices)
+
+
 def evaluate_loss(
     *,
     policy: Any,
@@ -247,22 +258,25 @@ def build_runtime(config: dict[str, Any], plan: dict[str, Any], episodes: list[i
     root = plan["train_view"]["directory"]
     metadata = LeRobotDatasetMetadata(config["dataset"]["repo_id"], root=root)
     delta_timestamps = resolve_delta_timestamps(act_config, metadata)
-    dataset = LeRobotDataset(
+    raw_dataset = LeRobotDataset(
         config["dataset"]["repo_id"],
         root=root,
         episodes=episodes,
         delta_timestamps=delta_timestamps,
         video_backend="pyav",
     )
-    policy = make_policy(act_config, ds_meta=dataset.meta)
+    policy_start_frame = int(config["dataset"].get("policy_start_frame", 0))
+    dataset = policy_supervision_subset(raw_dataset, policy_start_frame)
+    policy = make_policy(act_config, ds_meta=raw_dataset.meta)
     preprocessor, postprocessor = make_pre_post_processors(
         policy_cfg=act_config,
-        dataset_stats=dataset.meta.stats,
+        dataset_stats=raw_dataset.meta.stats,
     )
     return {
         "torch": torch,
         "config": act_config,
         "metadata": metadata,
+        "raw_dataset": raw_dataset,
         "dataset": dataset,
         "policy": policy,
         "preprocessor": preprocessor,
@@ -337,15 +351,20 @@ def main() -> None:
         preprocessor = runtime["preprocessor"]
         postprocessor = runtime["postprocessor"]
         train_dataset = runtime["dataset"]
+        raw_train_dataset = runtime["raw_dataset"]
         act_config = runtime["config"]
         from lerobot.datasets.lerobot_dataset import LeRobotDataset
 
-        validation_dataset = LeRobotDataset(
+        raw_validation_dataset = LeRobotDataset(
             config["dataset"]["repo_id"],
             root=plan["train_view"]["directory"],
             episodes=config["dataset"]["validation_episodes"],
             delta_timestamps=runtime["delta_timestamps"],
             video_backend="pyav",
+        )
+        policy_start_frame = int(config["dataset"].get("policy_start_frame", 0))
+        validation_dataset = policy_supervision_subset(
+            raw_validation_dataset, policy_start_frame
         )
 
         from torch.utils.data import DataLoader
@@ -381,12 +400,25 @@ def main() -> None:
             "plan_sha256": sha256_file(args.plan),
             "dataset": {
                 "train_view_tree_sha256": plan["train_view"]["tree_sha256"],
-                "episodes_loaded": train_dataset.num_episodes,
-                "frames_loaded": train_dataset.num_frames,
+                "episodes_loaded": raw_train_dataset.num_episodes,
+                "source_frames_loaded": raw_train_dataset.num_frames,
+                "supervision_frames_loaded": len(train_dataset),
+                "policy_start_frame": policy_start_frame,
+                "excluded_prefix_frames_loaded": raw_train_dataset.num_frames
+                - len(train_dataset),
                 "strict_stats_sha256": plan["train_view"]["stats_sha256"],
                 "validation_frames_used_for_normalization": plan["normalization_report"]["validation_frames_used"],
                 "test_frames_used_for_normalization": plan["normalization_report"]["test_frames_used"],
             },
+            "deployment_contract": config.get(
+                "deployment",
+                {
+                    "policy_start_frame": 0,
+                    "control_steps_per_sample": 2,
+                    "warmup_control_steps": 0,
+                    "warmup_action": [0.0, 0.0, 0.0, 0.0],
+                },
+            ),
             "policy": {
                 "parameters": sum(parameter.numel() for parameter in policy.parameters()),
                 "trainable_parameters": sum(
@@ -538,6 +570,48 @@ def main() -> None:
             late_count = min(20, len(history))
             early_mean = sum(item["loss"] for item in history[:early_count]) / early_count
             late_mean = sum(item["loss"] for item in history[-late_count:]) / late_count
+            post_settle_action_probe = None
+            if args.phase == "canary":
+                probe_batch = next(
+                    iter(
+                        DataLoader(
+                            validation_dataset,
+                            batch_size=1,
+                            num_workers=0,
+                            shuffle=False,
+                            pin_memory=True,
+                        )
+                    )
+                )
+                probe_observation = {
+                    key: value
+                    for key, value in probe_batch.items()
+                    if key.startswith("observation.")
+                }
+                policy.eval()
+                policy.reset()
+                with torch.inference_mode(), torch.autocast(
+                    device_type="cuda", dtype=torch.float16, enabled=act_config.use_amp
+                ):
+                    predicted_action = postprocessor(
+                        policy.select_action(preprocessor(probe_observation))
+                    )[0]
+                expert_action = probe_batch["action"][0]
+                if expert_action.ndim == 2:
+                    expert_action = expert_action[0]
+                predicted_values = predicted_action.detach().cpu().tolist()
+                expert_values = expert_action.detach().cpu().tolist()
+                post_settle_action_probe = {
+                    "episode_index": int(probe_batch["episode_index"][0].item()),
+                    "frame_index": int(probe_batch["frame_index"][0].item()),
+                    "predicted_action": predicted_values,
+                    "expert_action": expert_values,
+                    "action_l2_error": float(
+                        np.linalg.norm(
+                            np.asarray(predicted_values) - np.asarray(expert_values)
+                        )
+                    ),
+                }
             report = common | {
                 "training": {
                     "training_started": True,
@@ -553,6 +627,7 @@ def main() -> None:
                     "late_train_loss_mean": late_mean,
                     "loss_decreased": late_mean < early_mean,
                     "test_episodes_read": False,
+                    "post_settle_action_probe": post_settle_action_probe,
                 },
                 "output_dir": str(output_dir),
             }

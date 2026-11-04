@@ -1,0 +1,84 @@
+{
+  "schema": "wheel_loader_hopper_act_formal_config_v2",
+  "purpose": "post_settle_act_closed_loop_v2",
+  "dataset": {
+    "repo_id": "local/wheel_loader_hopper_rgb_geometry_formal_v1_30",
+    "source_root": "isaaclab/data/lerobot/wheel_loader_hopper_rgb_geometry_formal_v1_30",
+    "train_view_root": "isaaclab/data/lerobot/wheel_loader_hopper_rgb_geometry_formal_v1_30_train_view_post_settle",
+    "randomization_plan": "isaaclab/data/lerobot_plans/hopper_geometry_formal_v1_30/plan.json",
+    "validation_report": "isaaclab/logs/hopper_lerobot_geometry_formal_v1_30/validation.json",
+    "normalization_report": "isaaclab/logs/hopper_lerobot_geometry_formal_v1_30/train_normalization_post_settle.json",
+    "train_episodes": [0, 1, 2, 3, 4, 5, 6, 7, 10, 11, 12, 13, 14, 15, 16, 17, 20, 21, 22, 23, 24, 25, 26, 27],
+    "validation_episodes": [8, 18, 28],
+    "test_episodes": [9, 19, 29],
+    "policy_start_frame": 48,
+    "fps": 15,
+    "image_key": "observation.images.policy_camera",
+    "image_shape_chw": [3, 240, 320],
+    "state_dim": 23,
+    "action_dim": 4
+  },
+  "deployment": {
+    "policy_start_frame": 48,
+    "control_steps_per_sample": 2,
+    "warmup_control_steps": 96,
+    "warmup_action": [0.0, 0.0, -1.0, 0.7166667]
+  },
+  "policy": {
+    "type": "act",
+    "device": "cuda",
+    "use_amp": true,
+    "chunk_size": 30,
+    "n_action_steps": 5,
+    "vision_backbone": "resnet18",
+    "pretrained_backbone_weights": "ResNet18_Weights.IMAGENET1K_V1",
+    "dim_model": 512,
+    "n_heads": 8,
+    "n_encoder_layers": 4,
+    "n_decoder_layers": 1,
+    "use_vae": true,
+    "kl_weight": 10.0,
+    "optimizer_lr": 0.00001,
+    "optimizer_weight_decay": 0.0001,
+    "optimizer_lr_backbone": 0.00001,
+    "grad_clip_norm": 10.0,
+    "push_to_hub": false
+  },
+  "phases": {
+    "canary": {
+      "episodes": [0, 1, 2, 3],
+      "batch_size": 2,
+      "steps": 100,
+      "num_workers": 0,
+      "log_freq": 10,
+      "save_freq": 100,
+      "validation_samples": 64,
+      "output_dir": "isaaclab/runs/hopper_act_geometry_formal_v2_canary"
+    },
+    "pilot": {
+      "episodes": [0, 1, 2, 3, 4, 5, 6, 7, 10, 11, 12, 13, 14, 15, 16, 17, 20, 21, 22, 23, 24, 25, 26, 27],
+      "batch_size": 2,
+      "steps": 3000,
+      "num_workers": 0,
+      "log_freq": 50,
+      "save_freq": 500,
+      "validation_samples": 128,
+      "output_dir": "isaaclab/runs/hopper_act_geometry_formal_v2_pilot"
+    }
+  },
+  "resources": {
+    "cuda_visible_devices": "0",
+    "minimum_free_gpu_mib": 14336,
+    "maximum_total_gpu_mib": 18432,
+    "minimum_available_system_memory_gib": 16.0,
+    "abort_available_system_memory_gib": 6.0,
+    "per_process_memory_fraction": 0.62,
+    "omp_num_threads": 4,
+    "isaac_concurrency_allowed": false
+  },
+  "evaluation": {
+    "offline_batch_size": 4,
+    "deployment_episode_indices": [8, 18, 28, 9, 19, 29],
+    "visual_ablations": ["normal", "zero_rgb"]
+  }
+}

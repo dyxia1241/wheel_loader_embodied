@@ -76,6 +76,22 @@ def main() -> None:
     checkpoint = Path(selected["pretrained_model"])
     if checkpoint_sha256(checkpoint) != selected["checkpoint_sha256"]:
         raise ValueError("Selected ACT checkpoint digest mismatch.")
+    deployment_contract = training.get(
+        "deployment_contract",
+        {
+            "policy_start_frame": 0,
+            "control_steps_per_sample": 2,
+            "warmup_control_steps": 0,
+            "warmup_action": [0.0, 0.0, 0.0, 0.0],
+        },
+    )
+    if (
+        deployment_contract.get("warmup_control_steps")
+        != deployment_contract.get("policy_start_frame", 0)
+        * deployment_contract.get("control_steps_per_sample", 0)
+        or len(deployment_contract.get("warmup_action", [])) != 4
+    ):
+        raise ValueError("ACT deployment warm-up contract is invalid.")
 
     os.environ["OMP_NUM_THREADS"] = "2"
     os.environ["MKL_NUM_THREADS"] = "2"
@@ -136,6 +152,7 @@ def main() -> None:
                             "action_dim": 4,
                             "image_shape_hwc": [240, 320, 3],
                             "n_action_steps": policy.config.n_action_steps,
+                            "deployment_contract": deployment_contract,
                         },
                     )
                     continue
@@ -210,6 +227,7 @@ def main() -> None:
         "status": "disconnected" if disconnected else "passed",
         "checkpoint_sha256": selected["checkpoint_sha256"],
         "selected_step": selected["step"],
+        "deployment_contract": deployment_contract,
         "requests": requests,
         "clamped_actions": clamp_count,
         "raw_action_statistics": {

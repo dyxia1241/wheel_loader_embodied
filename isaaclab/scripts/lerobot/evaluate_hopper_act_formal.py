@@ -128,6 +128,16 @@ def altered_batch(batch: dict[str, Any], image_key: str, mode: str) -> dict[str,
     raise ValueError(f"Unknown visual evaluation mode: {mode}")
 
 
+def policy_supervision_subset(dataset: Any, minimum_frame_index: int) -> Any:
+    from torch.utils.data import Subset
+
+    frame_indices = np.asarray(dataset.hf_dataset["frame_index"], dtype=np.int64)
+    indices = np.flatnonzero(frame_indices >= minimum_frame_index).tolist()
+    if not indices:
+        raise ValueError("ACT settle crop removed every held-out sample.")
+    return Subset(dataset, indices)
+
+
 def evaluate(
     *,
     policy: Any,
@@ -253,13 +263,15 @@ def main() -> None:
         )
         metadata = LeRobotDatasetMetadata(config["dataset"]["repo_id"], root=train_view)
         delta_timestamps = resolve_delta_timestamps(policy.config, metadata)
-        validation = LeRobotDataset(
+        validation_raw = LeRobotDataset(
             config["dataset"]["repo_id"],
             root=train_view,
             episodes=config["dataset"]["validation_episodes"],
             delta_timestamps=delta_timestamps,
             video_backend="pyav",
         )
+        policy_start_frame = int(config["dataset"].get("policy_start_frame", 0))
+        validation = policy_supervision_subset(validation_raw, policy_start_frame)
         batch_size = int(config["evaluation"]["offline_batch_size"])
         validation_results = {
             mode: evaluate(
@@ -274,16 +286,19 @@ def main() -> None:
             )
             for mode in ("normal", "zero_rgb", "shuffled_rgb")
         }
+        validation_frames_evaluated = len(validation)
         # The test split is opened exactly once, after checkpoint selection and
         # all validation-side diagnostics have completed.
         del validation
-        test = LeRobotDataset(
+        test_raw = LeRobotDataset(
             config["dataset"]["repo_id"],
             root=train_view,
             episodes=config["dataset"]["test_episodes"],
             delta_timestamps=delta_timestamps,
             video_backend="pyav",
         )
+        test = policy_supervision_subset(test_raw, policy_start_frame)
+        test_frames_evaluated = len(test)
         test_result = evaluate(
             policy=policy,
             preprocessor=preprocessor,
@@ -329,6 +344,9 @@ def main() -> None:
                 "test_episodes_read_once_after_selection": config["dataset"]["test_episodes"],
                 "validation_frames_used_for_normalization": 0,
                 "test_frames_used_for_normalization": 0,
+                "policy_start_frame": policy_start_frame,
+                "validation_frames_evaluated": validation_frames_evaluated,
+                "test_frames_evaluated": test_frames_evaluated,
             },
             "validation": validation_results,
             "visual_causal_probe": visual_effect,

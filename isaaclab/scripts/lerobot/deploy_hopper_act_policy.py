@@ -151,7 +151,24 @@ def main() -> None:
     for key, value in expected.items():
         if handshake.get(key) != value:
             raise ValueError(f"ACT server contract mismatch for {key}.")
-    request(connection, {"command": "reset"})
+    deployment_contract = handshake.get("deployment_contract", {})
+    warmup_control_steps = deployment_contract.get("warmup_control_steps")
+    warmup_action_values = deployment_contract.get("warmup_action")
+    if (
+        not isinstance(warmup_control_steps, int)
+        or not 0 <= warmup_control_steps < args_cli.max_control_steps
+        or not isinstance(warmup_action_values, list)
+        or len(warmup_action_values) != 4
+        or deployment_contract.get("policy_start_frame", 0)
+        * deployment_contract.get("control_steps_per_sample", 0)
+        != warmup_control_steps
+    ):
+        raise ValueError("ACT server returned an invalid deployment warm-up contract.")
+    warmup_action_array = np.asarray(warmup_action_values, dtype=np.float32)
+    if not np.isfinite(warmup_action_array).all() or np.any(
+        np.abs(warmup_action_array) > 1.0
+    ):
+        raise ValueError("ACT deployment warm-up action is outside [-1, 1].")
 
     monitor = ResourceMonitor(
         args_cli.maximum_total_gpu_mib, args_cli.minimum_available_ram_gib
@@ -173,6 +190,23 @@ def main() -> None:
     termination_reason = "max_control_steps"
     completed_steps = 0
     episode_return = 0.0
+
+    def classify_termination(
+        terminated: torch.Tensor,
+        truncated: torch.Tensor,
+        metrics: dict[str, torch.Tensor],
+    ) -> str:
+        if bool(metrics.get("success", torch.zeros(1, device=task.device))[0].item()):
+            return "success"
+        if bool(truncated[0].item()):
+            return "timeout"
+        if bool(
+            metrics.get("hopper_safety_violation", torch.zeros(1, device=task.device))[0].item()
+        ):
+            return "hopper_safety_violation"
+        if bool(metrics.get("out_of_bounds", torch.zeros(1, device=task.device))[0].item()):
+            return "out_of_bounds"
+        return "terminated"
 
     def infer(observation: dict[str, Any]) -> torch.Tensor:
         nonlocal clipped_actions, previous_action, server_clipped_actions
@@ -225,12 +259,31 @@ def main() -> None:
 
     try:
         observation, extras = env.reset(seed=int(episode_spec["seed"]))
-        held_action = infer(observation)
-        last_camera_frame = int(
-            extras["sensor_metadata"]["policy_camera"]["frame"][0].item()
-        )
+        warmup_action = torch.from_numpy(warmup_action_array).unsqueeze(0).to(task.device)
+        policy_ready = True
         with torch.inference_mode():
-            for _ in range(args_cli.max_control_steps):
+            for _ in range(warmup_control_steps):
+                monitor.check()
+                observation, reward, terminated, truncated, extras = env.step(warmup_action)
+                completed_steps += 1
+                episode_return += float(reward[0].item())
+                peak_rss = max(peak_rss, process.memory_info().rss)
+                final_metrics = extras.get("task_metrics", final_metrics)
+                if bool((terminated | truncated)[0].item()):
+                    termination_reason = classify_termination(
+                        terminated, truncated, final_metrics
+                    )
+                    policy_ready = False
+                    break
+            if policy_ready:
+                request(connection, {"command": "reset"})
+                held_action = infer(observation)
+                last_camera_frame = int(
+                    extras["sensor_metadata"]["policy_camera"]["frame"][0].item()
+                )
+            for _ in range(args_cli.max_control_steps - completed_steps):
+                if not policy_ready:
+                    break
                 monitor.check()
                 observation, reward, terminated, truncated, extras = env.step(held_action)
                 completed_steps += 1
@@ -238,16 +291,9 @@ def main() -> None:
                 peak_rss = max(peak_rss, process.memory_info().rss)
                 final_metrics = extras.get("task_metrics", final_metrics)
                 if bool((terminated | truncated)[0].item()):
-                    if bool(final_metrics.get("success", torch.zeros(1, device=task.device))[0].item()):
-                        termination_reason = "success"
-                    elif bool(truncated[0].item()):
-                        termination_reason = "timeout"
-                    elif bool(final_metrics.get("hopper_safety_violation", torch.zeros(1, device=task.device))[0].item()):
-                        termination_reason = "hopper_safety_violation"
-                    elif bool(final_metrics.get("out_of_bounds", torch.zeros(1, device=task.device))[0].item()):
-                        termination_reason = "out_of_bounds"
-                    else:
-                        termination_reason = "terminated"
+                    termination_reason = classify_termination(
+                        terminated, truncated, final_metrics
+                    )
                     break
                 camera_frame = int(
                     extras["sensor_metadata"]["policy_camera"]["frame"][0].item()
@@ -299,6 +345,8 @@ def main() -> None:
         "checkpoint_sha256": handshake["checkpoint_sha256"],
         "selected_step": handshake["selected_step"],
         "control_steps": completed_steps,
+        "deployment_contract": deployment_contract,
+        "warmup_control_steps_completed": min(completed_steps, warmup_control_steps),
         "policy_queries": len(inference_ms),
         "return": round(episode_return, 6),
         "max_delivered_count": int(metric(final_metrics, "max_delivered_count")),

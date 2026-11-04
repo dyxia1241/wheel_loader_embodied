@@ -72,6 +72,13 @@ def main() -> None:
             "validation_episodes_excluded": dataset["validation_episodes"],
             "test_episodes_excluded": dataset["test_episodes"],
             "train_frames": normalization["split"]["train_frames"],
+            "source_train_frames": normalization["split"].get(
+                "source_train_frames", normalization["split"]["train_frames"]
+            ),
+            "policy_start_frame": int(dataset.get("policy_start_frame", 0)),
+            "excluded_prefix_frames": normalization["split"].get(
+                "excluded_prefix_frames", 0
+            ),
             "full_dataset_meta_stats_ignored": True,
             "hardlinked_payload": True,
         },

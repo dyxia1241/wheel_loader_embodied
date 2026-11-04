@@ -49,7 +49,10 @@ def main() -> None:
     parser.add_argument("--dataset-dir", type=Path, required=True)
     parser.add_argument("--validation-report", type=Path, required=True)
     parser.add_argument("--output", type=Path, required=True)
+    parser.add_argument("--minimum-frame-index", type=int, default=0)
     args = parser.parse_args()
+    if not 0 <= args.minimum_frame_index <= 120:
+        raise ValueError("minimum-frame-index must remain in [0, 120].")
     if importlib.metadata.version("lerobot") != LEROBOT_PIN:
         raise RuntimeError(f"Expected lerobot {LEROBOT_PIN}.")
 
@@ -79,10 +82,19 @@ def main() -> None:
         video_backend="pyav",
     )
     episode_index = np.asarray(dataset.hf_dataset["episode_index"], dtype=np.int64)
-    train_mask = np.isin(episode_index, np.asarray(splits["train"], dtype=np.int64))
-    expected_train_frames = sum(
+    frame_index = np.asarray(dataset.hf_dataset["frame_index"], dtype=np.int64)
+    train_episode_mask = np.isin(
+        episode_index, np.asarray(splits["train"], dtype=np.int64)
+    )
+    train_mask = train_episode_mask & (frame_index >= args.minimum_frame_index)
+    source_train_frames = sum(
         int(validation["frames_per_episode"][index]) for index in splits["train"]
     )
+    excluded_prefix_frames = sum(
+        min(args.minimum_frame_index, int(validation["frames_per_episode"][index]))
+        for index in splits["train"]
+    )
+    expected_train_frames = source_train_frames - excluded_prefix_frames
     if int(train_mask.sum()) != expected_train_frames:
         raise ValueError("Train-only normalization selected the wrong frame count.")
     if np.any(np.isin(episode_index[train_mask], splits["validation"] + splits["test"])):
@@ -112,6 +124,9 @@ def main() -> None:
             "train_episodes": splits["train"],
             "validation_episodes_excluded": splits["validation"],
             "test_episodes_excluded": splits["test"],
+            "minimum_frame_index": args.minimum_frame_index,
+            "source_train_frames": source_train_frames,
+            "excluded_prefix_frames": excluded_prefix_frames,
             "train_frames": expected_train_frames,
         },
         "normalization": {
@@ -145,6 +160,8 @@ def main() -> None:
             {
                 "train_episodes": len(splits["train"]),
                 "train_frames": expected_train_frames,
+                "minimum_frame_index": args.minimum_frame_index,
+                "excluded_prefix_frames": excluded_prefix_frames,
                 "validation_frames_used": 0,
                 "test_frames_used": 0,
             },

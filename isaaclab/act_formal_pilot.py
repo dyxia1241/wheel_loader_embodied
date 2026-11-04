@@ -13,6 +13,8 @@ from lerobot_bridge.contract import canonical_json_sha256
 
 
 ACT_FORMAL_CONFIG_SCHEMA = "wheel_loader_hopper_act_formal_config_v1"
+ACT_FORMAL_CONFIG_SCHEMA_V2 = "wheel_loader_hopper_act_formal_config_v2"
+ACT_FORMAL_CONFIG_SCHEMAS = {ACT_FORMAL_CONFIG_SCHEMA, ACT_FORMAL_CONFIG_SCHEMA_V2}
 ACT_FORMAL_PLAN_SCHEMA = "wheel_loader_hopper_act_formal_plan_v1"
 ACT_TRAIN_VIEW_SCHEMA = "wheel_loader_hopper_act_train_view_v1"
 
@@ -50,7 +52,7 @@ def git_commit(project_root: Path) -> str:
 
 
 def validate_config(config: dict[str, Any]) -> None:
-    if config.get("schema") != ACT_FORMAL_CONFIG_SCHEMA:
+    if config.get("schema") not in ACT_FORMAL_CONFIG_SCHEMAS:
         raise ValueError("Unsupported formal ACT configuration schema.")
     dataset = config.get("dataset", {})
     train = dataset.get("train_episodes")
@@ -70,6 +72,27 @@ def validate_config(config: dict[str, Any]) -> None:
         or dataset.get("action_dim") != 4
     ):
         raise ValueError("Formal ACT dataset dimensions differ from the deployable contract.")
+    policy_start_frame = dataset.get("policy_start_frame", 0)
+    if not isinstance(policy_start_frame, int) or not 0 <= policy_start_frame <= 120:
+        raise ValueError("ACT policy_start_frame is outside the bounded range.")
+    if config.get("schema") == ACT_FORMAL_CONFIG_SCHEMA_V2:
+        deployment = config.get("deployment", {})
+        if (
+            policy_start_frame != 48
+            or deployment.get("policy_start_frame") != policy_start_frame
+            or deployment.get("control_steps_per_sample") != 2
+            or deployment.get("warmup_control_steps") != 96
+            or deployment.get("warmup_control_steps")
+            != policy_start_frame * deployment.get("control_steps_per_sample", 0)
+        ):
+            raise ValueError("Formal ACT v2 settle crop and deployment warm-up disagree.")
+        warmup_action = deployment.get("warmup_action")
+        if (
+            not isinstance(warmup_action, list)
+            or len(warmup_action) != 4
+            or not all(isinstance(value, (int, float)) and -1.0 <= value <= 1.0 for value in warmup_action)
+        ):
+            raise ValueError("Formal ACT v2 warm-up action is invalid.")
 
     policy = config.get("policy", {})
     if policy.get("type") != "act" or policy.get("device") != "cuda":
@@ -163,6 +186,7 @@ def build_plan(project_root: Path, config: dict[str, Any]) -> dict[str, Any]:
         "validation": dataset_cfg["validation_episodes"],
         "test": dataset_cfg["test_episodes"],
     }
+    policy_start_frame = int(dataset_cfg.get("policy_start_frame", 0))
     observed_splits = {name: [] for name in expected_splits}
     for episode in randomization_plan["episodes"]:
         observed_splits[episode["split"]].append(episode["episode_index"])
@@ -187,6 +211,8 @@ def build_plan(project_root: Path, config: dict[str, Any]) -> dict[str, Any]:
         or normalization["split"]["train_episodes"] != expected_splits["train"]
         or normalization["split"]["validation_episodes_excluded"] != expected_splits["validation"]
         or normalization["split"]["test_episodes_excluded"] != expected_splits["test"]
+        or int(normalization["split"].get("minimum_frame_index", 0))
+        != policy_start_frame
     ):
         raise ValueError("Normalization provenance or split binding is invalid.")
     expected_stats = train_only_stats(normalization)
@@ -198,6 +224,8 @@ def build_plan(project_root: Path, config: dict[str, Any]) -> dict[str, Any]:
         or train_view.get("source_dataset_tree_sha256") != source_tree_sha256
         or train_view.get("normalization_report_sha256") != sha256_file(normalization_path)
         or train_view.get("validation_report_sha256") != sha256_file(validation_path)
+        or int(train_view.get("policy_start_frame", 0)) != policy_start_frame
+        or train_view.get("train_frames") != normalization["split"]["train_frames"]
     ):
         raise ValueError("ACT train view provenance is invalid.")
 
@@ -232,6 +260,13 @@ def build_plan(project_root: Path, config: dict[str, Any]) -> dict[str, Any]:
             "path": str(normalization_path),
             "sha256": sha256_file(normalization_path),
             "train_frames": normalization["split"]["train_frames"],
+            "source_train_frames": normalization["split"].get(
+                "source_train_frames", normalization["split"]["train_frames"]
+            ),
+            "policy_start_frame": policy_start_frame,
+            "excluded_prefix_frames": normalization["split"].get(
+                "excluded_prefix_frames", 0
+            ),
             "validation_frames_used": normalization["leakage_audit"]["validation_frames_used"],
             "test_frames_used": normalization["leakage_audit"]["test_frames_used"],
         },
@@ -259,6 +294,8 @@ def checkpoint_sha256(checkpoint_dir: Path) -> str:
 
 __all__ = [
     "ACT_FORMAL_CONFIG_SCHEMA",
+    "ACT_FORMAL_CONFIG_SCHEMA_V2",
+    "ACT_FORMAL_CONFIG_SCHEMAS",
     "ACT_FORMAL_PLAN_SCHEMA",
     "ACT_TRAIN_VIEW_SCHEMA",
     "build_plan",
