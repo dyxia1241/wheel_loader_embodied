@@ -21,6 +21,7 @@ parser = argparse.ArgumentParser(description=__doc__)
 parser.add_argument("--socket", type=Path, required=True)
 parser.add_argument("--episode-spec", type=Path, required=True)
 parser.add_argument("--report", type=Path, required=True)
+parser.add_argument("--trace", type=Path)
 parser.add_argument("--mode", choices=("normal", "zero_rgb"), default="normal")
 parser.add_argument("--max-control-steps", type=int, default=1350)
 parser.add_argument("--maximum-total-gpu-mib", type=int, default=18432)
@@ -41,7 +42,11 @@ import torch
 PROJECT_ROOT = Path(__file__).resolve().parents[3]
 sys.path.insert(0, str(PROJECT_ROOT / "isaaclab"))
 
-from lerobot_bridge import apply_hopper_episode_randomization, validate_hopper_episode_randomization  # noqa: E402
+from lerobot_bridge import (  # noqa: E402
+    apply_hopper_episode_randomization,
+    sha256_file,
+    validate_hopper_episode_randomization,
+)
 from lerobot_bridge.act_ipc import request  # noqa: E402
 from wheel_loader_task import HOPPER_VISION_TASK_ID  # noqa: E402
 from wheel_loader_task.wheel_loader_hopper_vision_env_cfg import WheelLoaderHopperVisionEnvCfg  # noqa: E402
@@ -161,28 +166,61 @@ def main() -> None:
     inference_ms: list[float] = []
     action_deltas: list[float] = []
     clipped_actions = 0
+    server_clipped_actions = 0
     previous_action: np.ndarray | None = None
+    trace_records: list[dict[str, Any]] = []
     final_metrics: dict[str, torch.Tensor] = {}
     termination_reason = "max_control_steps"
     completed_steps = 0
     episode_return = 0.0
 
     def infer(observation: dict[str, Any]) -> torch.Tensor:
-        nonlocal clipped_actions, previous_action
+        nonlocal clipped_actions, previous_action, server_clipped_actions
         state = observation["policy"]["state"][0].detach().cpu().numpy().astype(np.float32)
         rgb = observation["policy"]["rgb"][0].detach().cpu().numpy().astype(np.uint8)
         if args_cli.mode == "zero_rgb":
             rgb = np.zeros_like(rgb)
         response = request(connection, {"command": "act", "state": state, "rgb": rgb})
+        raw_action = np.asarray(response["raw_action"], dtype=np.float32)
         action = np.asarray(response["action"], dtype=np.float32)
-        if action.shape != (4,) or not np.isfinite(action).all():
+        if (
+            raw_action.shape != (4,)
+            or action.shape != (4,)
+            or not np.isfinite(raw_action).all()
+            or not np.isfinite(action).all()
+        ):
             raise RuntimeError("ACT server returned an invalid action.")
+        server_clipped_actions += int(bool(response["server_clipped"]))
         bounded = np.clip(action, -1.0, 1.0)
         clipped_actions += int(not np.array_equal(action, bounded))
         inference_ms.append(float(response["latency_ms"]))
         if previous_action is not None:
             action_deltas.append(float(np.linalg.norm(bounded - previous_action)))
         previous_action = bounded.copy()
+        root_local = (
+            task.loader.data.root_pos_w.torch[0] - task.scene.env_origins[0]
+        ).detach().cpu().numpy().astype(np.float32)
+        trace_records.append(
+            {
+                "control_step": completed_steps,
+                "sim_time_s": completed_steps * float(task.step_dt),
+                "camera_frame": int(task.policy_camera.frame.torch[0].item()),
+                "state": state.copy(),
+                "raw_action": raw_action.copy(),
+                "action": bounded.copy(),
+                "root_position_local": root_local,
+                "root_heading_rad": float(np.arctan2(state[7], state[6])),
+                "contained_count": int(task._contained_count[0].item()),
+                "lifted_contained_count": int(task._lifted_contained_count[0].item()),
+                "pickup_zone_count": int(task._pickup_count[0].item()),
+                "feed_zone_count": int(task._feed_count[0].item()),
+                "delivered_count": int(task._delivered_count[0].item()),
+                "image_mean": float(rgb.mean()),
+                "image_std": float(rgb.std()),
+                "inference_ms": float(response["latency_ms"]),
+                "server_clipped": bool(response["server_clipped"]),
+            }
+        )
         return torch.from_numpy(bounded).unsqueeze(0).to(task.device)
 
     try:
@@ -226,6 +264,26 @@ def main() -> None:
             connection.close()
 
     monitor.check()
+    if not trace_records:
+        raise RuntimeError("ACT deployment produced no policy-query trace.")
+    trace_path = (
+        args_cli.trace
+        if args_cli.trace is not None
+        else args_cli.report.with_name(args_cli.report.stem + "_trace.npz")
+    ).resolve()
+    if trace_path.exists():
+        raise FileExistsError(f"Refusing to replace ACT deployment trace: {trace_path}")
+    trace_path.parent.mkdir(parents=True, exist_ok=True)
+    trace_keys = tuple(trace_records[0])
+    if any(tuple(record) != trace_keys for record in trace_records):
+        raise RuntimeError("ACT deployment trace records have inconsistent fields.")
+    np.savez_compressed(
+        trace_path,
+        **{
+            key: np.asarray([record[key] for record in trace_records])
+            for key in trace_keys
+        },
+    )
     success = termination_reason == "success"
     report = {
         "schema": "wheel_loader_hopper_act_deployment_v1",
@@ -251,8 +309,16 @@ def main() -> None:
         "hopper_safety_violation": bool(metric(final_metrics, "hopper_safety_violation")),
         "action_safety": {
             "client_clipped_actions": clipped_actions,
+            "server_clipped_actions": server_clipped_actions,
             "mean_action_delta_l2": float(np.mean(action_deltas or [0.0])),
             "maximum_action_delta_l2": float(np.max(action_deltas or [0.0])),
+        },
+        "trace": {
+            "schema": "wheel_loader_hopper_act_rollout_trace_v1",
+            "path": str(trace_path),
+            "sha256": sha256_file(trace_path),
+            "samples": len(trace_records),
+            "fields": list(trace_keys),
         },
         "inference_ms": {
             "mean": float(np.mean(inference_ms or [0.0])),

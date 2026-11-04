@@ -103,6 +103,8 @@ def main() -> None:
     process = psutil.Process()
     requests = 0
     clamp_count = 0
+    raw_actions: list[np.ndarray] = []
+    command_actions: list[np.ndarray] = []
     latencies_ms: list[float] = []
     peak_total_gpu_mib = gpu_used_mib()
     minimum_available_ram_gib = psutil.virtual_memory().available / 1024**3
@@ -172,6 +174,8 @@ def main() -> None:
                 raw = action[0].numpy().astype(np.float32, copy=False)
                 clipped = np.clip(raw, -1.0, 1.0)
                 clamp_count += int(not np.array_equal(raw, clipped))
+                raw_actions.append(raw.copy())
+                command_actions.append(clipped.copy())
                 requests += 1
                 latency_ms = (time.perf_counter() - request_started) * 1000.0
                 latencies_ms.append(latency_ms)
@@ -186,13 +190,21 @@ def main() -> None:
                         raise RuntimeError("Available RAM fell below the deployment gate.")
                 send_message(
                     connection,
-                    {"status": "ok", "action": clipped, "latency_ms": latency_ms},
+                    {
+                        "status": "ok",
+                        "raw_action": raw,
+                        "action": clipped,
+                        "server_clipped": bool(not np.array_equal(raw, clipped)),
+                        "latency_ms": latency_ms,
+                    },
                 )
     finally:
         server.close()
         if socket_path.exists() and socket_path.is_socket():
             socket_path.unlink()
 
+    raw_array = np.asarray(raw_actions, dtype=np.float32).reshape((-1, 4))
+    command_array = np.asarray(command_actions, dtype=np.float32).reshape((-1, 4))
     report: dict[str, Any] = {
         "schema": "wheel_loader_hopper_act_policy_server_v1",
         "status": "disconnected" if disconnected else "passed",
@@ -200,6 +212,16 @@ def main() -> None:
         "selected_step": selected["step"],
         "requests": requests,
         "clamped_actions": clamp_count,
+        "raw_action_statistics": {
+            "minimum": np.min(raw_array, axis=0).tolist() if requests else [0.0] * 4,
+            "maximum": np.max(raw_array, axis=0).tolist() if requests else [0.0] * 4,
+            "mean": np.mean(raw_array, axis=0).tolist() if requests else [0.0] * 4,
+        },
+        "command_action_statistics": {
+            "minimum": np.min(command_array, axis=0).tolist() if requests else [0.0] * 4,
+            "maximum": np.max(command_array, axis=0).tolist() if requests else [0.0] * 4,
+            "mean": np.mean(command_array, axis=0).tolist() if requests else [0.0] * 4,
+        },
         "latency_ms": {
             "mean": float(np.mean(latencies_ms or [0.0])),
             "maximum": float(np.max(latencies_ms or [0.0])),
