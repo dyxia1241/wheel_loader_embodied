@@ -171,8 +171,11 @@ def evaluate_loss(
         shuffle=False,
         pin_memory=True,
     )
+    # ACT's VAE encoder only returns mu/log-variance through the training branch.
+    # Keep that branch active while inference_mode disables gradients; the fixed
+    # seed makes dropout and latent sampling repeatable across checkpoints.
     was_training = policy.training
-    policy.eval()
+    policy.train()
     torch.manual_seed(seed)
     torch.cuda.manual_seed_all(seed)
     totals = {"loss": 0.0, "l1_loss": 0.0, "kld_loss": 0.0}
@@ -188,8 +191,7 @@ def evaluate_loss(
             totals["l1_loss"] += float(values["l1_loss"]) * batch_count
             totals["kld_loss"] += float(values.get("kld_loss", 0.0)) * batch_count
             seen += batch_count
-    if was_training:
-        policy.train()
+    policy.train(was_training)
     return {"samples": seen} | {key: value / seen for key, value in totals.items()}
 
 
@@ -359,7 +361,7 @@ def main() -> None:
         torch.cuda.reset_peak_memory_stats()
         first_batch = next(iter(loader))
         processed = preprocessor(first_batch)
-        policy.eval()
+        policy.train()
         with torch.inference_mode(), torch.autocast(
             device_type="cuda", dtype=torch.float16, enabled=act_config.use_amp
         ):
