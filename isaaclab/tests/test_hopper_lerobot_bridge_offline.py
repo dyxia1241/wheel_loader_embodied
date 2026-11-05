@@ -35,6 +35,8 @@ from lerobot_bridge import (  # noqa: E402
     HOPPER_GEOMETRY_VISUAL_EPISODES,
     HOPPER_GEOMETRY_VISUAL_PLAN_SCHEMA,
     HOPPER_STAGING_SCHEMA,
+    HopperSafetyShieldConfig,
+    apply_hopper_safety_shield,
     apply_hopper_episode_randomization,
     build_hopper_episode_randomization,
     build_hopper_dataset_contract,
@@ -263,6 +265,46 @@ class HopperLeRobotContractTest(unittest.TestCase):
             stats["observation.images.policy_camera"]["mean"],
             [[[0.485]], [[0.456]], [[0.406]]],
         )
+
+    def test_hopper_safety_shield_soft_brakes_only_approaching_motion(self) -> None:
+        config = HopperSafetyShieldConfig()
+        common = {
+            "root_xy": np.asarray([0.0, 0.0], dtype=np.float32),
+            "forward_xy": np.asarray([1.0, 0.0], dtype=np.float32),
+            "linear_velocity_xy": np.asarray([0.2, 0.0], dtype=np.float32),
+            "hopper_center_xy": np.asarray([10.0, 0.0], dtype=np.float32),
+            "config": config,
+        }
+        action = np.asarray([0.8, 0.2, -0.4, 0.6], dtype=np.float32)
+        far = apply_hopper_safety_shield(action, clearance_m=2.0, **common)
+        self.assertFalse(far.active)
+        np.testing.assert_array_equal(far.action, action)
+
+        middle = apply_hopper_safety_shield(action, clearance_m=1.125, **common)
+        self.assertTrue(middle.modified)
+        self.assertAlmostEqual(middle.wheel_scale, 0.5)
+        self.assertAlmostEqual(float(middle.action[0]), 0.4)
+        np.testing.assert_array_equal(middle.action[1:], action[1:])
+
+        stopped = apply_hopper_safety_shield(action, clearance_m=0.70, **common)
+        self.assertEqual(stopped.reason, "stop")
+        self.assertEqual(float(stopped.action[0]), 0.0)
+
+        retreat_action = action.copy()
+        retreat_action[0] = -0.8
+        retreat = apply_hopper_safety_shield(
+            retreat_action, clearance_m=0.70, **common
+        )
+        self.assertEqual(retreat.reason, "retreat")
+        np.testing.assert_array_equal(retreat.action, retreat_action)
+
+    def test_hopper_safety_shield_rejects_unsafe_clearance_order(self) -> None:
+        with self.assertRaisesRegex(ValueError, "strictly ordered"):
+            HopperSafetyShieldConfig(
+                soft_clearance_m=0.70,
+                stop_clearance_m=0.30,
+                physical_clearance_m=0.30,
+            ).validate()
 
     def test_train_only_normalization_helpers(self) -> None:
         specs = [

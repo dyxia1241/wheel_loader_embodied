@@ -36,6 +36,11 @@ from .hopper_contract import (
     validate_hopper_dataset_contract,
 )
 from .hopper_staging import load_hopper_staged_episode
+from .hopper_safety import (
+    HopperSafetyShieldConfig,
+    HopperSafetyShieldResult,
+    apply_hopper_safety_shield,
+)
 from .hopper_normalization import (
     HOPPER_TRAIN_NORMALIZATION_SCHEMA,
     feature_statistics,
@@ -115,8 +120,11 @@ __all__ = [
     "HOPPER_DEPLOYABLE_STATE_NAMES",
     "HOPPER_STAGING_SCHEMA",
     "HOPPER_TASK_PROMPT",
+    "HopperSafetyShieldConfig",
+    "HopperSafetyShieldResult",
     "HOPPER_TRAIN_NORMALIZATION_SCHEMA",
     "build_hopper_dataset_contract",
+    "apply_hopper_safety_shield",
     "extract_hopper_deployable_state",
     "feature_statistics",
     "hopper_lerobot_features",

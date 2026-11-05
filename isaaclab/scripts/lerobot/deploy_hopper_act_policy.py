@@ -26,6 +26,9 @@ parser.add_argument("--mode", choices=("normal", "zero_rgb"), default="normal")
 parser.add_argument("--max-control-steps", type=int, default=1350)
 parser.add_argument("--maximum-total-gpu-mib", type=int, default=18432)
 parser.add_argument("--minimum-available-ram-gib", type=float, default=6.0)
+parser.add_argument("--enable-hopper-safety-shield", action="store_true")
+parser.add_argument("--shield-soft-clearance-m", type=float, default=1.50)
+parser.add_argument("--shield-stop-clearance-m", type=float, default=0.75)
 AppLauncher.add_app_launcher_args(parser)
 parser.set_defaults(headless=True, device="cuda:0", enable_cameras=True)
 args_cli = parser.parse_args()
@@ -43,12 +46,15 @@ PROJECT_ROOT = Path(__file__).resolve().parents[3]
 sys.path.insert(0, str(PROJECT_ROOT / "isaaclab"))
 
 from lerobot_bridge import (  # noqa: E402
+    HopperSafetyShieldConfig,
+    apply_hopper_safety_shield,
     apply_hopper_episode_randomization,
     sha256_file,
     validate_hopper_episode_randomization,
 )
 from lerobot_bridge.act_ipc import request  # noqa: E402
 from wheel_loader_task import HOPPER_VISION_TASK_ID  # noqa: E402
+from wheel_loader_task.hopper_layout import HOPPER_CHASSIS_CLEARANCE_M  # noqa: E402
 from wheel_loader_task.wheel_loader_hopper_vision_env_cfg import WheelLoaderHopperVisionEnvCfg  # noqa: E402
 
 
@@ -142,6 +148,12 @@ def main() -> None:
     cfg.scene.num_envs = 1
     cfg.sim.device = args_cli.device
     cfg.compute_final_obs = True
+    shield_config = HopperSafetyShieldConfig(
+        soft_clearance_m=args_cli.shield_soft_clearance_m,
+        stop_clearance_m=args_cli.shield_stop_clearance_m,
+        physical_clearance_m=HOPPER_CHASSIS_CLEARANCE_M,
+    )
+    shield_config.validate()
 
     connection = socket.socket(socket.AF_UNIX, socket.SOCK_STREAM)
     connection.settimeout(30.0)
@@ -186,6 +198,7 @@ def main() -> None:
     server_clipped_actions = 0
     previous_action: np.ndarray | None = None
     trace_records: list[dict[str, Any]] = []
+    safety_trace_records: list[dict[str, Any]] = []
     final_metrics: dict[str, torch.Tensor] = {}
     termination_reason = "max_control_steps"
     completed_steps = 0
@@ -257,6 +270,46 @@ def main() -> None:
         )
         return torch.from_numpy(bounded).unsqueeze(0).to(task.device)
 
+    def shield_action(
+        command: torch.Tensor,
+        observation: dict[str, Any],
+        source: str,
+    ) -> torch.Tensor:
+        if not args_cli.enable_hopper_safety_shield:
+            return command
+        task._compute_hopper_clearance()
+        state = observation["policy"]["state"][0].detach().cpu().numpy().astype(np.float32)
+        root_local = (
+            task.loader.data.root_pos_w.torch[0] - task.scene.env_origins[0]
+        ).detach().cpu().numpy().astype(np.float32)
+        policy_action = command[0].detach().cpu().numpy().astype(np.float32)
+        result = apply_hopper_safety_shield(
+            policy_action,
+            clearance_m=float(task._hopper_clearance[0].item()),
+            root_xy=root_local[:2],
+            forward_xy=state[6:8],
+            linear_velocity_xy=state[:2],
+            hopper_center_xy=np.asarray(task._hopper_center_xy, dtype=np.float32),
+            config=shield_config,
+        )
+        safety_trace_records.append(
+            {
+                "control_step": completed_steps,
+                "source": source,
+                "clearance_m": float(task._hopper_clearance[0].item()),
+                "root_position_local": root_local,
+                "policy_action": policy_action,
+                "applied_action": result.action.copy(),
+                "active": result.active,
+                "modified": result.modified,
+                "wheel_scale": result.wheel_scale,
+                "command_approach_alignment": result.command_approach_alignment,
+                "velocity_toward_hopper_mps": result.velocity_toward_hopper_mps,
+                "reason": result.reason,
+            }
+        )
+        return torch.from_numpy(result.action).unsqueeze(0).to(task.device)
+
     try:
         observation, extras = env.reset(seed=int(episode_spec["seed"]))
         warmup_action = torch.from_numpy(warmup_action_array).unsqueeze(0).to(task.device)
@@ -264,7 +317,8 @@ def main() -> None:
         with torch.inference_mode():
             for _ in range(warmup_control_steps):
                 monitor.check()
-                observation, reward, terminated, truncated, extras = env.step(warmup_action)
+                applied_action = shield_action(warmup_action, observation, "warmup")
+                observation, reward, terminated, truncated, extras = env.step(applied_action)
                 completed_steps += 1
                 episode_return += float(reward[0].item())
                 peak_rss = max(peak_rss, process.memory_info().rss)
@@ -285,7 +339,8 @@ def main() -> None:
                 if not policy_ready:
                     break
                 monitor.check()
-                observation, reward, terminated, truncated, extras = env.step(held_action)
+                applied_action = shield_action(held_action, observation, "policy")
+                observation, reward, terminated, truncated, extras = env.step(applied_action)
                 completed_steps += 1
                 episode_return += float(reward[0].item())
                 peak_rss = max(peak_rss, process.memory_info().rss)
@@ -330,6 +385,35 @@ def main() -> None:
             for key in trace_keys
         },
     )
+    safety_trace = None
+    if args_cli.enable_hopper_safety_shield:
+        if len(safety_trace_records) != completed_steps:
+            raise RuntimeError("Hopper safety trace does not cover every control step.")
+        safety_trace_path = args_cli.report.with_name(
+            args_cli.report.stem + "_safety_trace.npz"
+        ).resolve()
+        if safety_trace_path.exists():
+            raise FileExistsError(
+                f"Refusing to replace hopper safety trace: {safety_trace_path}"
+            )
+        safety_keys = tuple(safety_trace_records[0])
+        np.savez_compressed(
+            safety_trace_path,
+            **{
+                key: np.asarray([record[key] for record in safety_trace_records])
+                for key in safety_keys
+            },
+        )
+        safety_trace = {
+            "schema": "wheel_loader_hopper_safety_trace_v1",
+            "path": str(safety_trace_path),
+            "sha256": sha256_file(safety_trace_path),
+            "control_steps": len(safety_trace_records),
+            "fields": list(safety_keys),
+        }
+    modified_safety_steps = [
+        record for record in safety_trace_records if record["modified"]
+    ]
     success = termination_reason == "success"
     report = {
         "schema": "wheel_loader_hopper_act_deployment_v1",
@@ -360,6 +444,30 @@ def main() -> None:
             "server_clipped_actions": server_clipped_actions,
             "mean_action_delta_l2": float(np.mean(action_deltas or [0.0])),
             "maximum_action_delta_l2": float(np.max(action_deltas or [0.0])),
+        },
+        "hopper_safety_shield": {
+            "enabled": args_cli.enable_hopper_safety_shield,
+            "config": shield_config.as_dict(),
+            "active_control_steps": sum(
+                int(record["active"]) for record in safety_trace_records
+            ),
+            "modified_control_steps": len(modified_safety_steps),
+            "first_modified_control_step": (
+                int(modified_safety_steps[0]["control_step"])
+                if modified_safety_steps
+                else None
+            ),
+            "last_modified_control_step": (
+                int(modified_safety_steps[-1]["control_step"])
+                if modified_safety_steps
+                else None
+            ),
+            "minimum_observed_clearance_m": (
+                float(min(record["clearance_m"] for record in safety_trace_records))
+                if safety_trace_records
+                else None
+            ),
+            "trace": safety_trace,
         },
         "trace": {
             "schema": "wheel_loader_hopper_act_rollout_trace_v1",
