@@ -135,6 +135,9 @@ def main() -> None:
 
     cfg = WheelLoaderHopperEnvCfg()
     apply_hopper_episode_randomization(cfg, episode_spec)
+    # Preserve the successful physical state for the final presentation frame.
+    # The normal environment auto-resets as soon as its delivery hold is met.
+    cfg.delivery_hold_s = 1000.0
     cfg.seed = int(manifest["seed"])
     cfg.scene.num_envs = 1
     cfg.scene.replicate_physics = False
@@ -181,7 +184,7 @@ def main() -> None:
     )
     encoder.send(None)
 
-    terminated_successfully = False
+    final_frame: np.ndarray | None = None
     try:
         with torch.inference_mode():
             for sample_index in range(int(manifest["samples"])):
@@ -204,14 +207,12 @@ def main() -> None:
                         )
                     encoder.send(frame)
                     encoded_frames += 1
+                    final_frame = frame
                     final_metrics = extras.get("task_metrics", final_metrics)
                     if bool((terminated | truncated)[0].item()):
-                        terminated_successfully = bool(
-                            final_metrics.get(
-                                "success", torch.zeros_like(terminated)
-                            )[0].item()
+                        raise RuntimeError(
+                            "Expert replay terminated before the staged success state."
                         )
-                        break
                 peak_rss = max(peak_rss, process.memory_info().rss)
                 if sample_index % 30 == 0:
                     resources = gpu_memory()
@@ -224,13 +225,18 @@ def main() -> None:
                         raise RuntimeError("Episode recording exceeded the GPU memory gate.")
                     if ram < args_cli.minimum_available_ram_gib:
                         raise RuntimeError("Episode recording fell below the RAM gate.")
-                if terminated_successfully:
-                    break
+            if final_frame is None:
+                raise RuntimeError("Expert replay produced no presentation frames.")
+            for _ in range(args_cli.fps):
+                encoder.send(final_frame)
+                encoded_frames += 1
     finally:
         encoder.close()
         env.close()
 
-    if not terminated_successfully:
+    delivered_count = int(final_metrics["delivered_count"][0].item())
+    safety_violation = bool(final_metrics["hopper_safety_violation"][0].item())
+    if delivered_count < int(cfg.minimum_delivered_cubes) or safety_violation:
         raise RuntimeError("Replayed expert episode did not reach task success.")
     if completed_steps != int(manifest["control_steps"]):
         raise RuntimeError("Recorded control-step count differs from staging.")
@@ -256,7 +262,7 @@ def main() -> None:
         "fps": args_cli.fps,
         "duration_seconds": round(encoded_frames / args_cli.fps, 6),
         "resolution": [args_cli.width, args_cli.height],
-        "delivered_count": int(final_metrics["delivered_count"][0].item()),
+        "delivered_count": delivered_count,
         "max_contained_count": int(final_metrics["max_contained_count"][0].item()),
         "minimum_hopper_clearance_m": round(
             float(final_metrics["minimum_hopper_clearance"][0].item()), 6
