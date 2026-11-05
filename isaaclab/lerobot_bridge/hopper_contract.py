@@ -9,6 +9,10 @@ from .contract import LEROBOT_PIN, canonical_json_sha256
 
 HOPPER_DATASET_CONTRACT_SCHEMA = "wheel_loader_hopper_lerobot_contract_v2"
 HOPPER_STAGING_SCHEMA = "wheel_loader_hopper_lerobot_staging_v2"
+HOPPER_RECOVERY_DATASET_CONTRACT_SCHEMA = (
+    "wheel_loader_hopper_recovery_lerobot_contract_v1"
+)
+HOPPER_RECOVERY_STAGING_SCHEMA = "wheel_loader_hopper_recovery_staging_v1"
 HOPPER_CONVERSION_REPORT_SCHEMA = "wheel_loader_hopper_lerobot_conversion_v2"
 HOPPER_VALIDATION_REPORT_SCHEMA = "wheel_loader_hopper_lerobot_validation_v2"
 HOPPER_CANARY_CONVERSION_REPORT_SCHEMA = (
@@ -38,6 +42,19 @@ HOPPER_IMAGE_KEY = "observation.images.policy_camera"
 HOPPER_STATE_KEY = "observation.state"
 HOPPER_ACTION_KEY = "action"
 HOPPER_PRIVILEGED_STATE_KEY = "sim.privileged_state"
+HOPPER_CONTROL_SOURCE_KEY = "sim.control_source"
+HOPPER_POLICY_ACTION_KEY = "sim.policy_action"
+HOPPER_TEACHER_INTERVENTION_KEY = "sim.teacher_intervention"
+HOPPER_SHIELD_ACTIVE_KEY = "sim.shield_active"
+HOPPER_SHIELD_WHEEL_SCALE_KEY = "sim.shield_wheel_scale"
+
+HOPPER_CONTROL_SOURCES = {
+    0: "warmup_contract",
+    1: "act_policy",
+    2: "act_policy_shielded",
+    3: "expert_recovery",
+    4: "expert_recovery_shielded",
+}
 
 HOPPER_ACTION_NAMES = (
     "wheel_velocity_command",
@@ -196,6 +213,45 @@ def _hopper_feature_contract() -> dict[str, dict[str, Any]]:
     }
 
 
+def _hopper_recovery_feature_contract() -> dict[str, dict[str, Any]]:
+    features = _hopper_feature_contract()
+    features.update(
+        {
+            HOPPER_CONTROL_SOURCE_KEY: {
+                "dtype": "int64",
+                "shape": [1],
+                "names": ["control_source_code"],
+                "model_input": False,
+            },
+            HOPPER_POLICY_ACTION_KEY: {
+                "dtype": "float32",
+                "shape": [len(HOPPER_ACTION_NAMES)],
+                "names": list(HOPPER_ACTION_NAMES),
+                "model_input": False,
+            },
+            HOPPER_TEACHER_INTERVENTION_KEY: {
+                "dtype": "bool",
+                "shape": [1],
+                "names": ["teacher_intervention"],
+                "model_input": False,
+            },
+            HOPPER_SHIELD_ACTIVE_KEY: {
+                "dtype": "bool",
+                "shape": [1],
+                "names": ["shield_active"],
+                "model_input": False,
+            },
+            HOPPER_SHIELD_WHEEL_SCALE_KEY: {
+                "dtype": "float32",
+                "shape": [1],
+                "names": ["wheel_command_scale"],
+                "model_input": False,
+            },
+        }
+    )
+    return features
+
+
 def build_hopper_dataset_contract(
     *,
     task_id: str,
@@ -231,8 +287,45 @@ def build_hopper_dataset_contract(
     return contract
 
 
+def build_hopper_recovery_dataset_contract(
+    *,
+    task_id: str,
+    task_contract_sha256: str,
+    camera_contract: dict[str, Any],
+    robot_usd_sha256: str,
+    payload_usd_sha256: str,
+) -> dict[str, Any]:
+    """Build a DAgger-style contract whose trainable rows are teacher takeovers."""
+    contract = build_hopper_dataset_contract(
+        task_id=task_id,
+        task_contract_sha256=task_contract_sha256,
+        camera_contract=camera_contract,
+        robot_usd_sha256=robot_usd_sha256,
+        payload_usd_sha256=payload_usd_sha256,
+    )
+    contract["schema"] = HOPPER_RECOVERY_DATASET_CONTRACT_SCHEMA
+    contract["features"] = _hopper_recovery_feature_contract()
+    contract["training_sample_filter"] = {
+        "feature": HOPPER_TEACHER_INTERVENTION_KEY,
+        "operator": "equals",
+        "value": True,
+    }
+    contract["control_source_codes"] = {
+        str(code): name for code, name in HOPPER_CONTROL_SOURCES.items()
+    }
+    contract["policy_action_feature"] = HOPPER_POLICY_ACTION_KEY
+    contract["sha256"] = canonical_json_sha256(
+        {key: value for key, value in contract.items() if key != "sha256"}
+    )
+    return contract
+
+
 def validate_hopper_dataset_contract(contract: dict[str, Any]) -> str:
-    if contract.get("schema") != HOPPER_DATASET_CONTRACT_SCHEMA:
+    schema = contract.get("schema")
+    if schema not in {
+        HOPPER_DATASET_CONTRACT_SCHEMA,
+        HOPPER_RECOVERY_DATASET_CONTRACT_SCHEMA,
+    }:
         raise ValueError(f"Unsupported hopper dataset contract: {contract.get('schema')}.")
     embedded = contract.get("sha256")
     payload = {key: value for key, value in contract.items() if key != "sha256"}
@@ -272,8 +365,24 @@ def validate_hopper_dataset_contract(contract: dict[str, Any]) -> str:
         raise ValueError("Hopper training inputs must be RGB plus deployable proprioception.")
     if contract.get("privileged_features") != [HOPPER_PRIVILEGED_STATE_KEY]:
         raise ValueError("Hopper privileged-state exclusion is missing.")
-    if contract.get("features") != _hopper_feature_contract():
+    expected_features = (
+        _hopper_recovery_feature_contract()
+        if schema == HOPPER_RECOVERY_DATASET_CONTRACT_SCHEMA
+        else _hopper_feature_contract()
+    )
+    if contract.get("features") != expected_features:
         raise ValueError("Hopper dataset feature definitions drifted.")
+    if schema == HOPPER_RECOVERY_DATASET_CONTRACT_SCHEMA:
+        if contract.get("training_sample_filter") != {
+            "feature": HOPPER_TEACHER_INTERVENTION_KEY,
+            "operator": "equals",
+            "value": True,
+        }:
+            raise ValueError("Hopper recovery supervision filter drifted.")
+        if contract.get("control_source_codes") != {
+            str(code): name for code, name in HOPPER_CONTROL_SOURCES.items()
+        } or contract.get("policy_action_feature") != HOPPER_POLICY_ACTION_KEY:
+            raise ValueError("Hopper recovery controller-source contract drifted.")
     return embedded
 
 
@@ -306,10 +415,19 @@ __all__ = [
     "HOPPER_MAX_EPISODE_SAMPLES",
     "HOPPER_PRIVILEGED_STATE_KEY",
     "HOPPER_STAGING_SCHEMA",
+    "HOPPER_RECOVERY_DATASET_CONTRACT_SCHEMA",
+    "HOPPER_RECOVERY_STAGING_SCHEMA",
+    "HOPPER_CONTROL_SOURCE_KEY",
+    "HOPPER_CONTROL_SOURCES",
+    "HOPPER_POLICY_ACTION_KEY",
+    "HOPPER_TEACHER_INTERVENTION_KEY",
+    "HOPPER_SHIELD_ACTIVE_KEY",
+    "HOPPER_SHIELD_WHEEL_SCALE_KEY",
     "HOPPER_STATE_KEY",
     "HOPPER_TASK_PROMPT",
     "HOPPER_VALIDATION_REPORT_SCHEMA",
     "build_hopper_dataset_contract",
+    "build_hopper_recovery_dataset_contract",
     "extract_hopper_deployable_state",
     "hopper_lerobot_features",
     "validate_hopper_dataset_contract",

@@ -35,11 +35,13 @@ from lerobot_bridge import (  # noqa: E402
     HOPPER_GEOMETRY_VISUAL_EPISODES,
     HOPPER_GEOMETRY_VISUAL_PLAN_SCHEMA,
     HOPPER_STAGING_SCHEMA,
+    HOPPER_RECOVERY_STAGING_SCHEMA,
     HopperSafetyShieldConfig,
     apply_hopper_safety_shield,
     apply_hopper_episode_randomization,
     build_hopper_episode_randomization,
     build_hopper_dataset_contract,
+    build_hopper_recovery_dataset_contract,
     extract_hopper_deployable_state,
     feature_statistics,
     hopper_canary_profile_contract,
@@ -65,7 +67,10 @@ from lerobot_bridge import (  # noqa: E402
 )
 from lerobot_bridge.contract import canonical_json_sha256  # noqa: E402
 from lerobot_bridge.act_ipc import receive_message, send_message  # noqa: E402
-from lerobot_bridge.hopper_staging import HOPPER_ARRAY_SPECS  # noqa: E402
+from lerobot_bridge.hopper_staging import (  # noqa: E402
+    HOPPER_ARRAY_SPECS,
+    HOPPER_RECOVERY_ARRAY_SPECS,
+)
 from act_pilot import validate_act_pilot_config  # noqa: E402
 from act_formal_pilot import (  # noqa: E402
     train_only_stats,
@@ -95,7 +100,12 @@ def dataset_contract(task_contract_sha256: str = "b" * 64) -> dict:
     )
 
 
-def create_staging(root: Path, episode_spec: dict | None = None) -> None:
+def create_staging(
+    root: Path,
+    episode_spec: dict | None = None,
+    *,
+    recovery: bool = False,
+) -> None:
     samples = 3
     frames = root / "frames"
     frames.mkdir(parents=True)
@@ -103,9 +113,10 @@ def create_staging(root: Path, episode_spec: dict | None = None) -> None:
         image = np.full((240, 320, 3), 70 + index, dtype=np.uint8)
         Image.fromarray(image, mode="RGB").save(frames / f"frame_{index:06d}.png")
 
+    array_specs = HOPPER_RECOVERY_ARRAY_SPECS if recovery else HOPPER_ARRAY_SPECS
     arrays = {
         key: np.zeros((samples, *trailing_shape), dtype=dtype)
-        for key, (dtype, trailing_shape) in HOPPER_ARRAY_SPECS.items()
+        for key, (dtype, trailing_shape) in array_specs.items()
     }
     arrays["sim_timestamp_s"] = np.arange(samples, dtype=np.float32) / 15.0
     arrays["camera_frame"] = np.arange(10, 10 + samples, dtype=np.int64)
@@ -114,6 +125,12 @@ def create_staging(root: Path, episode_spec: dict | None = None) -> None:
     arrays["delivered_count"][-1] = 2
     arrays["done"][-1] = True
     arrays["success"][-1] = True
+    if recovery:
+        arrays["control_source"][:] = np.asarray((1, 3, 3), dtype=np.int64)
+        arrays["teacher_intervention"][:] = np.asarray(
+            (False, True, True), dtype=np.bool_
+        )
+        arrays["shield_wheel_scale"][:] = np.float32(1.0)
     arrays_path = root / "episode.npz"
     np.savez_compressed(arrays_path, **arrays)
 
@@ -123,10 +140,20 @@ def create_staging(root: Path, episode_spec: dict | None = None) -> None:
             episode_spec["profile"]
         )
     task_contract["sha256"] = canonical_json_sha256(task_contract)
-    contract = dataset_contract(task_contract["sha256"])
+    contract = (
+        build_hopper_recovery_dataset_contract(
+            task_id="test-hopper-task",
+            task_contract_sha256=task_contract["sha256"],
+            camera_contract=camera_contract(),
+            robot_usd_sha256="c" * 64,
+            payload_usd_sha256="d" * 64,
+        )
+        if recovery
+        else dataset_contract(task_contract["sha256"])
+    )
     tree_digest, count, size = sha256_tree(frames)
     manifest = {
-        "schema": HOPPER_STAGING_SCHEMA,
+        "schema": HOPPER_RECOVERY_STAGING_SCHEMA if recovery else HOPPER_STAGING_SCHEMA,
         "status": "complete",
         "samples": samples,
         "control_steps": 5,
@@ -139,6 +166,8 @@ def create_staging(root: Path, episode_spec: dict | None = None) -> None:
             "frames": {"sha256": tree_digest, "count": count, "bytes": size},
         },
     }
+    if recovery:
+        manifest["takeover_sample"] = 1
     if episode_spec is not None:
         manifest["seed"] = episode_spec["seed"]
         manifest["episode_randomization"] = episode_spec
@@ -345,6 +374,38 @@ class HopperStagingValidationTest(unittest.TestCase):
             self.assertEqual(manifest["samples"], 3)
             self.assertEqual(arrays["observation_state"].shape, (3, 23))
             self.assertEqual(arrays["action"].shape, (3, 4))
+
+    def test_recovery_staging_round_trip(self) -> None:
+        with tempfile.TemporaryDirectory() as temp_dir:
+            root = Path(temp_dir)
+            create_staging(root, recovery=True)
+            manifest, arrays = load_hopper_staged_episode(root)
+            self.assertEqual(manifest["takeover_sample"], 1)
+            np.testing.assert_array_equal(
+                arrays["teacher_intervention"], (False, True, True)
+            )
+            self.assertEqual(
+                manifest["dataset_contract"]["training_sample_filter"]["feature"],
+                "sim.teacher_intervention",
+            )
+
+    def test_recovery_takeover_reversal_is_rejected(self) -> None:
+        with tempfile.TemporaryDirectory() as temp_dir:
+            root = Path(temp_dir)
+            create_staging(root, recovery=True)
+            arrays_path = root / "episode.npz"
+            with np.load(arrays_path, allow_pickle=False) as archive:
+                arrays = {key: np.asarray(archive[key]) for key in archive.files}
+            arrays["teacher_intervention"][:] = (False, True, False)
+            arrays["control_source"][:] = (1, 3, 1)
+            np.savez_compressed(arrays_path, **arrays)
+            manifest = json.loads((root / "manifest.json").read_text(encoding="utf-8"))
+            manifest["artifacts"]["episode_npz"]["sha256"] = sha256_file(
+                arrays_path
+            )
+            (root / "manifest.json").write_text(json.dumps(manifest), encoding="utf-8")
+            with self.assertRaisesRegex(ValueError, "irreversible"):
+                load_hopper_staged_episode(root)
 
     def test_formal_randomization_staging_round_trip(self) -> None:
         parameters = {

@@ -30,7 +30,12 @@ from lerobot_bridge import (  # noqa: E402
 from lerobot_bridge.contract import LEROBOT_PIN  # noqa: E402
 from lerobot_bridge.hopper_contract import (  # noqa: E402
     HOPPER_CONVERSION_REPORT_SCHEMA,
+    HOPPER_CONTROL_SOURCE_KEY,
     HOPPER_IMAGE_KEY,
+    HOPPER_POLICY_ACTION_KEY,
+    HOPPER_SHIELD_ACTIVE_KEY,
+    HOPPER_SHIELD_WHEEL_SCALE_KEY,
+    HOPPER_TEACHER_INTERVENTION_KEY,
 )
 from lerobot.datasets.lerobot_dataset import LeRobotDataset  # noqa: E402
 
@@ -115,6 +120,24 @@ def main() -> None:
                 "next.success": scalar(arrays["success"][index], np.bool_),
                 "task": HOPPER_TASK_PROMPT,
             }
+            recovery_fields = {
+                HOPPER_CONTROL_SOURCE_KEY: ("control_source", np.int64),
+                HOPPER_POLICY_ACTION_KEY: ("policy_action", None),
+                HOPPER_TEACHER_INTERVENTION_KEY: (
+                    "teacher_intervention",
+                    np.bool_,
+                ),
+                HOPPER_SHIELD_ACTIVE_KEY: ("shield_active", np.bool_),
+                HOPPER_SHIELD_WHEEL_SCALE_KEY: (
+                    "shield_wheel_scale",
+                    np.float32,
+                ),
+            }
+            for feature, (array_key, dtype) in recovery_fields.items():
+                if array_key not in arrays:
+                    continue
+                value = arrays[array_key][index]
+                frame[feature] = value if dtype is None else scalar(value, dtype)
             dataset.add_frame(frame)
         dataset.save_episode(parallel_encoding=False)
         dataset.finalize()
@@ -133,6 +156,7 @@ def main() -> None:
         "staging_manifest_sha256": sha256_file(staging_dir / "manifest.json"),
         "training_inputs": contract["training_inputs"],
         "training_target": contract["training_target"],
+        "training_sample_filter": contract.get("training_sample_filter"),
         "privileged_features": contract["privileged_features"],
         "hub_upload": False,
         "training_started": False,
