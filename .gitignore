@@ -8,6 +8,7 @@ isaaclab/assets/usd_*/
 isaaclab/assets/generated/
 isaaclab/assets/urdf/wheel_loader.urdf
 isaaclab/assets/urdf/wheel_loader_mobile.urdf
+isaaclab/assets/urdf/wheel_loader_granular.urdf
 isaaclab/logs/
 isaaclab/.cache/
 isaaclab/data/

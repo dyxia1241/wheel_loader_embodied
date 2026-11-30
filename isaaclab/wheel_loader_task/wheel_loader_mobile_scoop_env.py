@@ -10,8 +10,6 @@ import torch
 from isaaclab.envs import DirectRLEnv
 from isaaclab.utils.math import quat_apply, quat_apply_inverse
 
-from .wheel_loader_mobile_scene_cfg import PILE_CUBE_LEVELS
-
 if TYPE_CHECKING:
     from .wheel_loader_mobile_scoop_env_cfg import WheelLoaderMobileScoopEnvCfg
 
@@ -53,10 +51,15 @@ class WheelLoaderMobileScoopEnv(DirectRLEnv):
         self.previous_actions = torch.zeros_like(self.actions)
 
         cube_count = self.cubes.num_bodies
-        if cube_count != len(PILE_CUBE_LEVELS):
-            raise ValueError("Mobile scoop randomization requires the versioned 20-cube layout.")
+        payload_levels = tuple(int(value) for value in self.cfg.payload_levels)
+        if cube_count != len(payload_levels):
+            raise ValueError("Payload level metadata does not match the rigid-object collection.")
+        if not payload_levels or min(payload_levels) < 0:
+            raise ValueError("Payload levels must be non-negative integers.")
+        if max(payload_levels) >= len(self.cfg.pile_layer_xy_offsets):
+            raise ValueError("Payload levels exceed the configured layer offsets.")
         self._cube_level_ids = torch.tensor(
-            PILE_CUBE_LEVELS, dtype=torch.long, device=self.device
+            payload_levels, dtype=torch.long, device=self.device
         )
         self._cube_positions = torch.zeros((self.num_envs, cube_count, 3), device=self.device)
         self._cube_velocities = torch.zeros_like(self._cube_positions)

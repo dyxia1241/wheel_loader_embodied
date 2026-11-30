@@ -75,28 +75,42 @@
 
   <!-- 基础参数 -->
   <xacro:arg name="controller_config" default=""/>
+  <xacro:arg name="bucket_width" default="1.8"/>
   <xacro:arg name="bucket_lip_height" default="0.24"/>
+  <xacro:arg name="bucket_lip_collision_height" default="0.24"/>
+  <xacro:arg name="bucket_floor_extension" default="0.0"/>
   <xacro:arg name="bucket_cutting_edge_length" default="0.0"/>
   <xacro:arg name="bucket_cutting_edge_pitch" default="-0.35"/>
   <xacro:arg name="bucket_cutting_edge_z" default="-0.37"/>
   <xacro:arg name="bucket_cutting_edge_thickness" default="0.03"/>
+  <xacro:arg name="bucket_toe_lip_height" default="0.0"/>
+  <xacro:arg name="bucket_toe_lip_collision_height" default="0.0"/>
+  <xacro:arg name="bucket_tilt_upper" default="0.785398"/>
 
   <!-- 四个轮子：后轮连 rear_chassis_link，前轮连 front_chassis_link -->
   <xacro:four_wheels front_parent="front_chassis_link" rear_parent="rear_chassis_link"/>
 
   <!-- 大臂与铲斗 -->
   <xacro:boom_and_bucket parent="front_chassis_link"
+                         bucket_width="$(arg bucket_width)"
                          bucket_lip_height="$(arg bucket_lip_height)"
+                         bucket_lip_collision_height="$(arg bucket_lip_collision_height)"
+                         bucket_floor_extension="$(arg bucket_floor_extension)"
                          bucket_cutting_edge_length="$(arg bucket_cutting_edge_length)"
                          bucket_cutting_edge_pitch="$(arg bucket_cutting_edge_pitch)"
                          bucket_cutting_edge_z="$(arg bucket_cutting_edge_z)"
-                         bucket_cutting_edge_thickness="$(arg bucket_cutting_edge_thickness)"/>
+                         bucket_cutting_edge_thickness="$(arg bucket_cutting_edge_thickness)"
+                         bucket_toe_lip_height="$(arg bucket_toe_lip_height)"
+                         bucket_toe_lip_collision_height="$(arg bucket_toe_lip_collision_height)"
+                         bucket_tilt_upper="$(arg bucket_tilt_upper)"/>
 
   <!-- 传感器 -->
   <xacro:wheel_loader_sensors front_parent="front_chassis_link" rear_parent="rear_chassis_link"/>
 
   <!-- ros2_control -->
-  <xacro:wheel_loader_ros2_control name="wheel_loader_control" controller_config="$(arg controller_config)"/>
+  <xacro:wheel_loader_ros2_control name="wheel_loader_control"
+                                   controller_config="$(arg controller_config)"
+                                   bucket_tilt_upper="$(arg bucket_tilt_upper)"/>
 
   <!--
     Gazebo 里程计输出：

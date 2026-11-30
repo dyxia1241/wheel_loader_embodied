@@ -7,13 +7,27 @@ ISAACLAB_ROOT="${ISAACLAB_ROOT:-$MANIP_ROOT/IsaacLab}"
 ISAACLAB_ENV="${ISAACLAB_ENV:-$ISAACLAB_ROOT/env_isaaclab}"
 OUTPUT="${MOBILE_SCENE_OUTPUT:-$MANIP_ROOT/pics/mobile_cube_scoop_scene.png}"
 REPORT="$PROJECT_ROOT/isaaclab/logs/renders/mobile_cube_scoop_scene.json"
+render_args=()
+runner=("$ISAACLAB_ROOT/isaaclab.sh" -p)
+minimum_runtime_mem_kib=4194304
+if [[ "${1:-}" == "--whole-pile-transfer" ]]; then
+  render_args+=(--whole-pile-transfer)
+  runner=("$ISAACLAB_ENV/bin/python")
+  OUTPUT="${MOBILE_SCENE_OUTPUT:-$MANIP_ROOT/pics/whole_pile_transfer.png}"
+  REPORT="$PROJECT_ROOT/isaaclab/logs/renders/whole_pile_transfer.json"
+  minimum_runtime_mem_kib=8388608
+  export GRANULAR_ASSET_DIGEST_OVERRIDE="${GRANULAR_ASSET_DIGEST_OVERRIDE:-70b8127a81525f74}"
+  shift
+fi
+if (( $# > 0 )); then
+  printf 'Usage: %s [--whole-pile-transfer]\n' "$0" >&2
+  exit 2
+fi
 
 if [[ ! -x "$ISAACLAB_ENV/bin/python" ]]; then
   printf 'Missing Isaac Lab environment: %s\n' "$ISAACLAB_ENV" >&2
   exit 1
 fi
-
-"$PROJECT_ROOT/isaaclab/scripts/build_mobile_assets.sh"
 
 export OMNI_KIT_ACCEPT_EULA=yes
 export CUDA_VISIBLE_DEVICES="${CUDA_VISIBLE_DEVICES:-0}"
@@ -32,10 +46,14 @@ if (( mem_available_kib < 16777216 )); then
   exit 2
 fi
 
-"$ISAACLAB_ROOT/isaaclab.sh" -p \
+if (( ${#render_args[@]} == 0 )); then
+  "$PROJECT_ROOT/isaaclab/scripts/build_mobile_assets.sh"
+fi
+
+"${runner[@]}" \
   "$PROJECT_ROOT/isaaclab/scripts/render_mobile_cube_scene.py" \
   --device cuda:0 --width 1280 --height 720 --settle-steps 180 \
-  --output "$OUTPUT" --report "$REPORT" &
+  --output "$OUTPUT" --report "$REPORT" "${render_args[@]}" &
 sim_pid=$!
 guard_reason=""
 peak_gpu_used_mib=0
@@ -52,8 +70,8 @@ while kill -0 "$sim_pid" 2>/dev/null; do
     kill -TERM "$sim_pid" 2>/dev/null || true
     break
   fi
-  if (( mem_available_kib < 4194304 )); then
-    guard_reason="available system memory fell below 4 GiB"
+  if (( mem_available_kib < minimum_runtime_mem_kib )); then
+    guard_reason="available system memory fell below $((minimum_runtime_mem_kib / 1048576)) GiB"
     kill -TERM "$sim_pid" 2>/dev/null || true
     break
   fi

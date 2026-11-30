@@ -2,7 +2,7 @@
 <robot xmlns:xacro="http://www.ros.org/wiki/xacro">
 
   <!-- ros2_control 配置 -->
-  <xacro:macro name="wheel_loader_ros2_control" params="name controller_config">
+  <xacro:macro name="wheel_loader_ros2_control" params="name controller_config bucket_tilt_upper:=0.785398">
 
     <ros2_control name="${name}" type="system">
       <hardware>
@@ -70,7 +70,7 @@
       <joint name="bucket_tilt_joint">
         <command_interface name="position">
           <param name="min">-1.0472</param>
-          <param name="max">0.785398</param>
+          <param name="max">${bucket_tilt_upper}</param>
         </command_interface>
         <state_interface name="position"/>
         <state_interface name="velocity"/>

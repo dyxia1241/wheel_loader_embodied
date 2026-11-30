@@ -11,6 +11,40 @@ GRAVITY_FEED_VISION_TASK_ID = "Isaac-WheelLoader-Gravity-Feed-Scoop-RGB-Direct-v
 GRAVITY_FEED_DUMP_TASK_ID = "Isaac-WheelLoader-Gravity-Feed-Dump-Direct-v0"
 HOPPER_TASK_ID = "Isaac-WheelLoader-Gravity-Feed-Hopper-Direct-v0"
 HOPPER_VISION_TASK_ID = "Isaac-WheelLoader-Gravity-Feed-Hopper-RGB-Direct-v0"
+GRANULAR_MULTICYCLE_TASK_ID = "Isaac-WheelLoader-Granular-MultiCycle-Direct-v0"
+WHOLE_PILE_TRANSFER_TASK_ID = "Isaac-WheelLoader-WholePileTransfer-Direct-v0"
+WHOLE_PILE_VISION_TASK_ID = "Isaac-WheelLoader-WholePileTransfer-RGB-Direct-v0"
+
+gym.register(
+    id=WHOLE_PILE_VISION_TASK_ID,
+    entry_point=f"{__name__}.whole_pile_vision_env:WholePileVisionEnv",
+    disable_env_checker=True,
+    kwargs={"env_cfg_entry_point": f"{__name__}.whole_pile_vision_env:WholePileVisionEnvCfg"},
+)
+
+
+gym.register(
+    id=WHOLE_PILE_TRANSFER_TASK_ID,
+    entry_point=f"{__name__}.whole_pile_transfer_env:WholePileTransferEnv",
+    disable_env_checker=True,
+    kwargs={"env_cfg_entry_point": f"{__name__}.whole_pile_transfer_env:WholePileTransferEnvCfg"},
+)
+
+
+gym.register(
+    id=GRANULAR_MULTICYCLE_TASK_ID,
+    entry_point=(
+        f"{__name__}.wheel_loader_granular_multicycle_env:"
+        "WheelLoaderGranularMultiCycleEnv"
+    ),
+    disable_env_checker=True,
+    kwargs={
+        "env_cfg_entry_point": (
+            f"{__name__}.wheel_loader_granular_multicycle_env_cfg:"
+            "WheelLoaderGranularMultiCycleEnvCfg"
+        ),
+    },
+)
 
 
 gym.register(
@@ -126,6 +160,8 @@ from .wheel_loader_scoop_env import WheelLoaderScoopEnv  # noqa: E402, F401
 from .wheel_loader_scoop_env_cfg import WheelLoaderScoopEnvCfg  # noqa: E402, F401
 
 __all__ = [
+    "WHOLE_PILE_VISION_TASK_ID",
+    "GRANULAR_MULTICYCLE_TASK_ID",
     "GRAVITY_FEED_DUMP_TASK_ID",
     "GRAVITY_FEED_TASK_ID",
     "GRAVITY_FEED_VISION_TASK_ID",

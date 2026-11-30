@@ -1,11 +1,12 @@
 #!/usr/bin/env python3
-"""Render the mobile wheel-loader and large-cube pile scene headlessly."""
+"""Render a mobile wheel-loader yard headlessly with one scene camera."""
 
 from __future__ import annotations
 
 import argparse
 import hashlib
 import json
+import math
 import sys
 from pathlib import Path
 
@@ -18,6 +19,9 @@ parser.add_argument("--report", type=Path, required=True)
 parser.add_argument("--width", type=int, default=1280)
 parser.add_argument("--height", type=int, default=720)
 parser.add_argument("--settle-steps", type=int, default=180)
+parser.add_argument(
+    "--whole-pile-transfer", action="store_true", help="Preview the small whole-pile transfer yard."
+)
 AppLauncher.add_app_launcher_args(parser)
 parser.set_defaults(headless=True, device="cuda:0", enable_cameras=True)
 args_cli = parser.parse_args()
@@ -38,7 +42,6 @@ PROJECT_ROOT = Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(PROJECT_ROOT / "isaaclab"))
 
 from wheel_loader_task.wheel_loader_mobile_scene_cfg import (  # noqa: E402
-    MOBILE_USD_PATH,
     MobileCubeScoopSceneCfg,
     PILE_CUBE_COUNT,
     PILE_CUBE_MASS_KG,
@@ -63,7 +66,7 @@ def camera_config() -> CameraCfg:
         width=args_cli.width,
         data_types=["rgb"],
         spawn=sim_utils.PinholeCameraCfg(
-            focal_length=32.0,
+            focal_length=22.0 if args_cli.whole_pile_transfer else 32.0,
             focus_distance=13.0,
             horizontal_aperture=22.5,
             clipping_range=(0.1, 1000.0),
@@ -120,7 +123,48 @@ def main() -> None:
         device=args_cli.device,
     )
     sim = sim_utils.SimulationContext(sim_cfg)
-    scene_cfg = MobileCubeScoopSceneCfg(
+    scene_type = MobileCubeScoopSceneCfg
+    material_positions = PILE_CUBE_POSITIONS
+    material_count = PILE_CUBE_COUNT
+    material_mass = PILE_CUBE_MASS_KG
+    material_side = PILE_CUBE_SIDE_M
+    minimum_center_z = 0.18
+    eye, target = (14.8, -12.5, 8.6), (2.8, 0.0, 1.25)
+    layout = {}
+    if args_cli.whole_pile_transfer:
+        from wheel_loader_task.granular_multicycle_layout import (
+            COMPACT_HOPPER_CENTER_XY,
+            FEED_RAMP_PITCH_RAD,
+            PARTICLE_MASS_KG,
+            PARTICLE_SIDE_M,
+            PICKUP_APRON_CENTER,
+            PICKUP_APRON_PITCH_RAD,
+            PICKUP_APRON_SIZE,
+            PICKUP_RECOVERY_FLOOR_CENTER,
+            PICKUP_RECOVERY_FLOOR_SIZE,
+        )
+        from wheel_loader_task.whole_pile_transfer_scene_cfg import (
+            PILE_POSITIONS,
+            WholePileTransferSceneCfg,
+        )
+
+        scene_type = WholePileTransferSceneCfg
+        material_positions = PILE_POSITIONS
+        material_count = len(PILE_POSITIONS)
+        material_mass = PARTICLE_MASS_KG
+        material_side = PARTICLE_SIDE_M
+        minimum_center_z = 0.09
+        eye, target = (12.0, -21.0, 12.5), (4.8, -3.5, 0.50)
+        layout = {
+            "pickup_apron_center_xy": PICKUP_APRON_CENTER[:2],
+            "pickup_apron_size_xy": PICKUP_APRON_SIZE[:2],
+            "pickup_apron_pitch_deg": round(math.degrees(PICKUP_APRON_PITCH_RAD), 2),
+            "feed_ramp_pitch_deg": round(math.degrees(FEED_RAMP_PITCH_RAD), 2),
+            "receiver_center_xy": COMPACT_HOPPER_CENTER_XY,
+            "total_payload_kg": material_count * material_mass,
+        }
+
+    scene_cfg = scene_type(
         num_envs=1,
         env_spacing=18.0,
         replicate_physics=True,
@@ -141,8 +185,8 @@ def main() -> None:
 
     camera = scene["camera"]
     camera.set_world_poses_from_view(
-        eyes=torch.tensor([[14.8, -12.5, 8.6]], device=loader.device),
-        targets=torch.tensor([[2.8, 0.0, 1.25]], device=loader.device),
+        eyes=torch.tensor([eye], device=loader.device),
+        targets=torch.tensor([target], device=loader.device),
     )
 
     for _ in range(args_cli.settle_steps):
@@ -156,12 +200,22 @@ def main() -> None:
         scene.update(sim_cfg.dt)
 
     cube_positions = scene["payload_cubes"].data.body_pos_w.torch[0]
-    if cube_positions.shape != (PILE_CUBE_COUNT, 3):
+    if cube_positions.shape != (material_count, 3):
         raise RuntimeError(f"Unexpected cube position tensor shape: {tuple(cube_positions.shape)}")
     if not torch.isfinite(cube_positions).all():
         raise RuntimeError("Non-finite cube position detected.")
-    if float(cube_positions[:, 2].min().item()) < 0.18:
+    if float(cube_positions[:, 2].min().item()) < minimum_center_z:
         raise RuntimeError("At least one payload cube fell below the expected ground support height.")
+    if args_cli.whole_pile_transfer:
+        front_x = PICKUP_RECOVERY_FLOOR_CENTER[0] - PICKUP_RECOVERY_FLOOR_SIZE[0] / 2
+        rear_x = PICKUP_APRON_CENTER[0] + PICKUP_APRON_SIZE[0] / 2
+        inside_pickup = (
+            (cube_positions[:, 0] >= front_x)
+            & (cube_positions[:, 0] <= rear_x)
+            & (cube_positions[:, 1].abs() <= PICKUP_APRON_SIZE[1] / 2)
+        )
+        if not inside_pickup.all():
+            raise RuntimeError("A settled whole-pile particle is outside the sloped pickup bay.")
 
     image = rgb_frame(camera)
     if image.shape != (args_cli.height, args_cli.width, 3):
@@ -180,7 +234,11 @@ def main() -> None:
         for index, axis in enumerate(("x", "y", "z"))
     }
     report = {
-        "schema": "wheel_loader_mobile_cube_scene_v1",
+        "schema": (
+            "wheel_loader_whole_pile_scene_preview_v1"
+            if args_cli.whole_pile_transfer
+            else "wheel_loader_mobile_cube_scene_v1"
+        ),
         "status": "passed",
         "headless": bool(args_cli.headless),
         "device": args_cli.device,
@@ -188,18 +246,21 @@ def main() -> None:
         "camera_count": 1,
         "loader_fixed_base": bool(loader.is_fixed_base),
         "wheel_joint_count": len(wheel_ids),
-        "cube_count": PILE_CUBE_COUNT,
-        "cube_side_m": PILE_CUBE_SIDE_M,
-        "cube_mass_kg": PILE_CUBE_MASS_KG,
-        "initial_cube_positions": [list(position) for position in PILE_CUBE_POSITIONS],
+        "cube_count": material_count,
+        "cube_side_m": material_side,
+        "cube_mass_kg": material_mass,
+        "initial_cube_positions": [list(position) for position in material_positions],
         "settled_cube_bounds": settled_bounds,
         "settle_steps": args_cli.settle_steps,
         "resolution": [args_cli.width, args_cli.height],
-        "mobile_usd_path": str(MOBILE_USD_PATH),
+        "mobile_usd_path": str(scene_cfg.loader.spawn.usd_path),
         "image": str(args_cli.output.resolve()),
         "image_bytes": args_cli.output.stat().st_size,
         "image_sha256": sha256_file(args_cli.output),
     }
+    if layout:
+        report["layout"] = layout
+        report["expert_steps"] = 0
     args_cli.report.parent.mkdir(parents=True, exist_ok=True)
     args_cli.report.write_text(json.dumps(report, indent=2) + "\n", encoding="utf-8")
     print("MOBILE_CUBE_SCENE_PASS " + json.dumps(report, ensure_ascii=False))

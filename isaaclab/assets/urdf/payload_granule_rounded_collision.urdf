@@ -1,0 +1,28 @@
+<?xml version="1.0"?>
+<robot name="payload_granule_rounded_collision">
+  <link name="payload_granule">
+    <inertial>
+      <origin xyz="0 0 0" rpy="0 0 0"/>
+      <mass value="3.5"/>
+      <inertia ixx="0.0364583" iyy="0.0364583" izz="0.0364583"
+               ixy="0.0" ixz="0.0" iyz="0.0"/>
+    </inertial>
+
+    <visual>
+      <origin xyz="0 0 0" rpy="0 0 0"/>
+      <geometry>
+        <box size="0.25 0.25 0.25"/>
+      </geometry>
+      <material name="dry_earth">
+        <color rgba="0.47 0.30 0.16 1.0"/>
+      </material>
+    </visual>
+
+    <!-- The 1 cm inset on each face avoids visual interpenetration while the
+         cuboid contact patch prevents non-physical perpetual rolling. -->
+    <collision>
+      <origin xyz="0 0 0" rpy="0 0 0"/>
+      <geometry><box size="0.23 0.23 0.23"/></geometry>
+    </collision>
+  </link>
+</robot>

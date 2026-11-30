@@ -12,6 +12,7 @@ mkdir -p "$URDF_DIR"
 xacro "$PROJECT_ROOT/src/wheel_loader_description/urdf/wheel_loader.urdf.xacro" \
   controller_config:="$PROJECT_ROOT/src/wheel_loader_description/config/wheel_loader_controllers.yaml" \
   bucket_lip_height:=0.02 \
+  bucket_lip_collision_height:=0.02 \
   bucket_cutting_edge_length:=0.80 \
   bucket_cutting_edge_pitch:=-0.55 \
   bucket_cutting_edge_z:=-0.23 \

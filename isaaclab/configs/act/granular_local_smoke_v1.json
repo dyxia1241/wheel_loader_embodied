@@ -1,0 +1,33 @@
+{
+  "schema": "wheel_loader_granular_local_act_preflight_v1",
+  "purpose": "local_skill_interface_check_without_training",
+  "fps": 30,
+  "actor_state_dim": 23,
+  "action_dim": 4,
+  "policy": {
+    "chunk_size": 30,
+    "n_action_steps": 3,
+    "vision_backbone": "resnet18",
+    "pretrained_backbone_weights": "ResNet18_Weights.IMAGENET1K_V1",
+    "dim_model": 256,
+    "n_heads": 4,
+    "dim_feedforward": 1024,
+    "n_encoder_layers": 2,
+    "n_decoder_layers": 1,
+    "use_vae": true,
+    "latent_dim": 32,
+    "n_vae_encoder_layers": 2
+  },
+  "comparison": ["rgb_and_robot_state", "masked_rgb_and_robot_state"],
+  "same_architecture_and_initial_weights": true,
+  "split_unit": "physical_parent_rollout",
+  "privileged_state_allowed": false,
+  "execution": {
+    "device": "cpu",
+    "num_threads": 2,
+    "training_started": false,
+    "optimizer_created": false,
+    "backward_called": false,
+    "optimizer_steps": 0
+  }
+}

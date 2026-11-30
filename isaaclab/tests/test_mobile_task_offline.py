@@ -70,6 +70,13 @@ gravity_camera_spec.loader.exec_module(gravity_feed_vision_contract)
 
 
 class MobileAssetPathsTest(unittest.TestCase):
+    def test_v4_mobile_bucket_keeps_validated_lip_geometry(self) -> None:
+        build_script = (
+            PROJECT_ROOT / "isaaclab" / "scripts" / "build_mobile_urdf.sh"
+        ).read_text(encoding="utf-8")
+        self.assertIn("bucket_lip_height:=0.02", build_script)
+        self.assertNotIn("bucket_toe_lip_height", build_script)
+
     def test_content_hash_changes_with_source_and_paths_are_canonical(self) -> None:
         with tempfile.TemporaryDirectory() as temp_dir:
             root = Path(temp_dir)

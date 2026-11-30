@@ -6,7 +6,7 @@ from isaaclab.envs import DirectRLEnvCfg
 from isaaclab.sim import SimulationCfg
 from isaaclab.utils import configclass
 
-from .wheel_loader_mobile_scene_cfg import MobileCubeScoopSceneCfg
+from .wheel_loader_mobile_scene_cfg import MobileCubeScoopSceneCfg, PILE_CUBE_LEVELS
 
 
 @configclass
@@ -47,6 +47,7 @@ class WheelLoaderMobileScoopEnvCfg(DirectRLEnvCfg):
     # Defaults preserve the validated smoke task exactly.
     pile_xy_offset = (0.0, 0.0)
     pile_layer_xy_offsets = ((0.0, 0.0), (0.0, 0.0), (0.0, 0.0))
+    payload_levels = PILE_CUBE_LEVELS
     initial_boom_offset_rad = 0.0
     initial_bucket_offset_rad = 0.0
     expert_motion_scale = 1.0

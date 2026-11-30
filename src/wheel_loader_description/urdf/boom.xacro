@@ -9,13 +9,12 @@
 
   <!-- 铲斗参数 -->
   <xacro:property name="bucket_length" value="1.5"/>
-  <xacro:property name="bucket_width" value="1.8"/>
   <xacro:property name="bucket_height" value="0.8"/>
   <xacro:property name="bucket_mass" value="400.0"/>
 
   <!-- 大臂与铲斗 -->
   <xacro:macro name="boom_and_bucket"
-               params="parent bucket_lip_height:=0.24 bucket_cutting_edge_length:=0.0 bucket_cutting_edge_pitch:=-0.35 bucket_cutting_edge_z:=-0.37 bucket_cutting_edge_thickness:=0.03">
+               params="parent bucket_width:=1.8 bucket_lip_height:=0.24 bucket_lip_collision_height:=0.24 bucket_floor_extension:=0.0 bucket_cutting_edge_length:=0.0 bucket_cutting_edge_pitch:=-0.35 bucket_cutting_edge_z:=-0.37 bucket_cutting_edge_thickness:=0.03 bucket_toe_lip_height:=0.0 bucket_toe_lip_collision_height:=0.0 bucket_tilt_upper:=0.785398">
 
     <!-- 大臂连杆 -->
     <link name="boom_link">
@@ -123,9 +122,9 @@
       </inertial>
       <visual>
         <!-- 铲斗底板：保持前方和上方开放，允许离散物料进入。 -->
-        <origin xyz="${bucket_length/2} 0 -0.44" rpy="0 0 0"/>
+        <origin xyz="${(bucket_length + bucket_floor_extension)/2} 0 -0.44" rpy="0 0 0"/>
         <geometry>
-          <box size="${bucket_length} ${bucket_width} 0.12"/>
+          <box size="${bucket_length + bucket_floor_extension} ${bucket_width} 0.12"/>
         </geometry>
         <material name="bucket_steel"/>
       </visual>
@@ -183,11 +182,23 @@
           </geometry>
           <material name="wear_steel"/>
         </visual>
+        <xacro:if value="${bucket_toe_lip_height > 0}">
+          <visual>
+            <!-- The rib follows the cutting plate normal, so its lower edge is
+                 continuous with the plate instead of becoming a ground-contact foot. -->
+            <origin xyz="${bucket_length + bucket_cutting_edge_length/2 - 0.04 + cos(bucket_cutting_edge_pitch) * (bucket_cutting_edge_length/2 - 0.09) + sin(bucket_cutting_edge_pitch) * (bucket_cutting_edge_thickness/2 + bucket_toe_lip_height/2)} 0 ${bucket_cutting_edge_z - sin(bucket_cutting_edge_pitch) * (bucket_cutting_edge_length/2 - 0.09) + cos(bucket_cutting_edge_pitch) * (bucket_cutting_edge_thickness/2 + bucket_toe_lip_height/2)}"
+                    rpy="0 ${bucket_cutting_edge_pitch} 0"/>
+            <geometry>
+              <box size="0.04 ${bucket_width - 0.10} ${bucket_toe_lip_height}"/>
+            </geometry>
+            <material name="wear_steel"/>
+          </visual>
+        </xacro:if>
       </xacro:if>
       <collision>
-        <origin xyz="${bucket_length/2} 0 -0.44" rpy="0 0 0"/>
+        <origin xyz="${(bucket_length + bucket_floor_extension)/2} 0 -0.44" rpy="0 0 0"/>
         <geometry>
-          <box size="${bucket_length} ${bucket_width} 0.12"/>
+          <box size="${bucket_length + bucket_floor_extension} ${bucket_width} 0.12"/>
         </geometry>
       </collision>
       <xacro:if value="${bucket_cutting_edge_length > 0}">
@@ -198,6 +209,15 @@
             <box size="${bucket_cutting_edge_length} ${bucket_width} ${bucket_cutting_edge_thickness}"/>
           </geometry>
         </collision>
+        <xacro:if value="${bucket_toe_lip_collision_height > 0}">
+          <collision>
+            <origin xyz="${bucket_length + bucket_cutting_edge_length/2 - 0.04 + cos(bucket_cutting_edge_pitch) * (bucket_cutting_edge_length/2 - 0.09) + sin(bucket_cutting_edge_pitch) * (bucket_cutting_edge_thickness/2 + bucket_toe_lip_collision_height/2)} 0 ${bucket_cutting_edge_z - sin(bucket_cutting_edge_pitch) * (bucket_cutting_edge_length/2 - 0.09) + cos(bucket_cutting_edge_pitch) * (bucket_cutting_edge_thickness/2 + bucket_toe_lip_collision_height/2)}"
+                    rpy="0 ${bucket_cutting_edge_pitch} 0"/>
+            <geometry>
+              <box size="0.04 ${bucket_width - 0.10} ${bucket_toe_lip_collision_height}"/>
+            </geometry>
+          </collision>
+        </xacro:if>
       </xacro:if>
       <collision>
         <origin xyz="0.08 0 -0.05" rpy="0 0 0"/>
@@ -217,12 +237,14 @@
           <box size="${bucket_length} 0.12 ${bucket_height}"/>
         </geometry>
       </collision>
-      <collision>
-        <origin xyz="${bucket_length - 0.05} 0 ${-0.42 + bucket_lip_height/2}" rpy="0 0 0"/>
-        <geometry>
-          <box size="0.10 ${bucket_width} ${bucket_lip_height}"/>
-        </geometry>
-      </collision>
+      <xacro:if value="${bucket_lip_collision_height > 0}">
+        <collision>
+          <origin xyz="${bucket_length - 0.05} 0 ${-0.42 + bucket_lip_collision_height/2}" rpy="0 0 0"/>
+          <geometry>
+            <box size="0.10 ${bucket_width} ${bucket_lip_collision_height}"/>
+          </geometry>
+        </collision>
+      </xacro:if>
     </link>
 
     <!-- 铲斗翻转关节 -->
@@ -231,7 +253,7 @@
       <child link="bucket_link"/>
       <origin xyz="${boom_length} 0 0" rpy="0 0 0"/>
       <axis xyz="0 1 0"/>
-      <limit lower="-1.0472" upper="0.785398" effort="40000.0" velocity="0.4"/>
+      <limit lower="-1.0472" upper="${bucket_tilt_upper}" effort="40000.0" velocity="0.4"/>
       <dynamics damping="300.0" friction="150.0"/>
     </joint>
 

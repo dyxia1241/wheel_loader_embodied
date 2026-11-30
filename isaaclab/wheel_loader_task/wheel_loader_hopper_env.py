@@ -42,6 +42,21 @@ class WheelLoaderHopperEnv(WheelLoaderGravityFeedEnv):
 
     cfg: WheelLoaderHopperEnvCfg
 
+    @staticmethod
+    def _resolve_hopper_layout(
+        cfg: WheelLoaderHopperEnvCfg,
+    ) -> dict[str, tuple[float, ...] | float]:
+        """Resolve V4 geometry while allowing an isolated V5 override."""
+
+        nominal_center = hopper_layout_with_offset()["center_xy"]
+        if not isinstance(nominal_center, tuple):
+            raise TypeError("Nominal hopper center must be a tuple.")
+        hopper_offset = (
+            float(cfg.hopper_center_xy[0]) - nominal_center[0],
+            float(cfg.hopper_center_xy[1]) - nominal_center[1],
+        )
+        return hopper_layout_with_offset(hopper_offset)
+
     def __init__(
         self,
         cfg: WheelLoaderHopperEnvCfg,
@@ -50,14 +65,7 @@ class WheelLoaderHopperEnv(WheelLoaderGravityFeedEnv):
     ):
         if cfg.scene.num_envs != 1:
             raise ValueError("The resource-safe V4 hopper task currently supports one environment.")
-        nominal_center = hopper_layout_with_offset()["center_xy"]
-        if not isinstance(nominal_center, tuple):
-            raise TypeError("Nominal hopper center must be a tuple.")
-        hopper_offset = (
-            float(cfg.hopper_center_xy[0]) - nominal_center[0],
-            float(cfg.hopper_center_xy[1]) - nominal_center[1],
-        )
-        self._hopper_layout = hopper_layout_with_offset(hopper_offset)
+        self._hopper_layout = self._resolve_hopper_layout(cfg)
         self._hopper_center_xy = self._hopper_layout["center_xy"]
         self._hopper_outer_x_range = self._hopper_layout["outer_x_range"]
         self._hopper_outer_y_range = self._hopper_layout["outer_y_range"]
