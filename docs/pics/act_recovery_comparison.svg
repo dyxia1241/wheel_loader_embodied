@@ -1,0 +1,84 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1600" height="760" viewBox="0 0 1600 760">
+  <defs>
+    <filter id="shadow" x="-20%" y="-20%" width="140%" height="140%">
+      <feDropShadow dx="0" dy="8" stdDeviation="12" flood-color="#183B66" flood-opacity="0.10"/>
+    </filter>
+    <marker id="arrow" markerWidth="12" markerHeight="12" refX="10" refY="6" orient="auto">
+      <path d="M0,0 L12,6 L0,12 Z" fill="#72869A"/>
+    </marker>
+    <style>
+      text { font-family: "Noto Sans CJK SC", "Microsoft YaHei", sans-serif; fill: #18324A; }
+      .title { font-size: 38px; font-weight: 700; }
+      .subtitle { font-size: 20px; fill: #64778B; }
+      .card-title { font-size: 28px; font-weight: 700; }
+      .label { font-size: 18px; fill: #697C90; }
+      .value { font-size: 31px; font-weight: 700; }
+      .result { font-size: 21px; font-weight: 700; }
+      .note { font-size: 17px; fill: #697C90; }
+    </style>
+  </defs>
+
+  <rect width="1600" height="760" fill="#F6F9FD"/>
+  <text class="title" x="80" y="72">同一验证场景：从“失败”到“可恢复”</text>
+  <text class="subtitle" x="80" y="112">episode 8 · 相同 ACT checkpoint · 逐步增加系统级约束</text>
+
+  <g filter="url(#shadow)">
+    <rect x="80" y="180" width="410" height="450" rx="28" fill="#FFFFFF"/>
+    <rect x="595" y="180" width="410" height="450" rx="28" fill="#FFFFFF"/>
+    <rect x="1110" y="180" width="410" height="450" rx="28" fill="#FFFFFF"/>
+  </g>
+  <rect x="80" y="180" width="410" height="12" rx="6" fill="#D95555"/>
+  <rect x="595" y="180" width="410" height="12" rx="6" fill="#E6A23C"/>
+  <rect x="1110" y="180" width="410" height="12" rx="6" fill="#159A72"/>
+
+  <g>
+    <circle cx="145" cy="250" r="30" fill="#FCE8E8"/>
+    <path d="M132 237 L158 263 M158 237 L132 263" stroke="#D95555" stroke-width="6" stroke-linecap="round"/>
+    <text class="card-title" x="195" y="260">ACT 直接部署</text>
+    <text class="label" x="130" y="337">铲起物块</text>
+    <text class="value" x="440" y="337" text-anchor="end">2</text>
+    <text class="label" x="130" y="399">成功投放</text>
+    <text class="value" x="440" y="399" text-anchor="end">0</text>
+    <text class="label" x="130" y="461">最小安全间距</text>
+    <text class="value" x="440" y="461" text-anchor="end" fill="#D95555">0.293 m</text>
+    <line x1="130" y1="493" x2="440" y2="493" stroke="#E4EAF0" stroke-width="2"/>
+    <text class="result" x="285" y="545" text-anchor="middle" fill="#B64242">碰撞安全边界，任务终止</text>
+    <text class="note" x="285" y="585" text-anchor="middle">问题集中在靠近料斗后的阶段切换</text>
+  </g>
+
+  <g>
+    <circle cx="660" cy="250" r="30" fill="#FFF3DE"/>
+    <path d="M645 251 L657 263 L676 238" fill="none" stroke="#E6A23C" stroke-width="6" stroke-linecap="round" stroke-linejoin="round"/>
+    <text class="card-title" x="710" y="260">ACT + 安全层</text>
+    <text class="label" x="645" y="337">铲起物块</text>
+    <text class="value" x="955" y="337" text-anchor="end">2</text>
+    <text class="label" x="645" y="399">成功投放</text>
+    <text class="value" x="955" y="399" text-anchor="end">0</text>
+    <text class="label" x="645" y="461">最小安全间距</text>
+    <text class="value" x="955" y="461" text-anchor="end" fill="#C57C22">0.766 m</text>
+    <line x1="645" y1="493" x2="955" y2="493" stroke="#E4EAF0" stroke-width="2"/>
+    <text class="result" x="800" y="545" text-anchor="middle" fill="#B46E1A">避免碰撞，但最终超时</text>
+    <text class="note" x="800" y="585" text-anchor="middle">证明“安全”与“完成任务”需要分别解决</text>
+  </g>
+
+  <g>
+    <circle cx="1175" cy="250" r="30" fill="#DDF6ED"/>
+    <path d="M1160 251 L1172 263 L1191 238" fill="none" stroke="#159A72" stroke-width="6" stroke-linecap="round" stroke-linejoin="round"/>
+    <text class="card-title" x="1225" y="260">ACT + 安全层 + 专家恢复</text>
+    <text class="label" x="1160" y="337">铲起物块</text>
+    <text class="value" x="1470" y="337" text-anchor="end">2</text>
+    <text class="label" x="1160" y="399">成功投放</text>
+    <text class="value" x="1470" y="399" text-anchor="end" fill="#159A72">2</text>
+    <text class="label" x="1160" y="461">最小安全间距</text>
+    <text class="value" x="1470" y="461" text-anchor="end" fill="#159A72">1.272 m</text>
+    <line x1="1160" y1="493" x2="1470" y2="493" stroke="#E4EAF0" stroke-width="2"/>
+    <text class="result" x="1315" y="545" text-anchor="middle" fill="#117B5C">第 940 步接管，任务成功</text>
+    <text class="note" x="1315" y="585" text-anchor="middle">获得 102 帧恢复监督，可用于下一轮训练</text>
+  </g>
+
+  <path d="M505 405 H570" stroke="#72869A" stroke-width="4" fill="none" marker-end="url(#arrow)"/>
+  <path d="M1020 405 H1085" stroke="#72869A" stroke-width="4" fill="none" marker-end="url(#arrow)"/>
+
+  <rect x="405" y="670" width="790" height="50" rx="25" fill="#EAF1FB"/>
+  <text x="800" y="702" text-anchor="middle" font-size="20" font-weight="700" fill="#2F6FED">核心结论：当前瓶颈不是“能否铲起”，而是视觉条件下的进度判断、投放切换与恢复能力</text>
+</svg>

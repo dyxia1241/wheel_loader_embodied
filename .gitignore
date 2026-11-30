@@ -17,6 +17,8 @@ isaaclab/checkpoints/
 isaaclab/runs/
 isaaclab/videos/
 *.mp4
+!docs/pics/*.mp4
+!docs/pics/**/*.mp4
 
 # IDE cache
 .trae/

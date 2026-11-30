@@ -1,0 +1,97 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1600" height="720" viewBox="0 0 1600 720">
+  <defs>
+    <filter id="shadow" x="-20%" y="-20%" width="140%" height="140%">
+      <feDropShadow dx="0" dy="8" stdDeviation="12" flood-color="#183B66" flood-opacity="0.10"/>
+    </filter>
+    <marker id="arrowBlue" markerWidth="12" markerHeight="12" refX="10" refY="6" orient="auto">
+      <path d="M0,0 L12,6 L0,12 Z" fill="#2F6FED"/>
+    </marker>
+    <marker id="arrowGreen" markerWidth="12" markerHeight="12" refX="10" refY="6" orient="auto">
+      <path d="M0,0 L12,6 L0,12 Z" fill="#159A72"/>
+    </marker>
+    <style>
+      text { font-family: "Noto Sans CJK SC", "Microsoft YaHei", sans-serif; fill: #18324A; }
+      .title { font-size: 38px; font-weight: 700; }
+      .subtitle { font-size: 20px; fill: #64778B; }
+      .node-title { font-size: 25px; font-weight: 700; }
+      .node-body { font-size: 18px; fill: #66798D; }
+      .tag { font-size: 16px; font-weight: 700; }
+      .arrow-label { font-size: 16px; fill: #496178; }
+    </style>
+  </defs>
+
+  <rect width="1600" height="720" fill="#F6F9FD"/>
+  <text class="title" x="80" y="72">电铲具身闭环：从任务构建到恢复数据</text>
+  <text class="subtitle" x="80" y="112">当前已经跑通单 episode 闭环；虚线部分是下一轮小批量迭代</text>
+
+  <g filter="url(#shadow)">
+    <rect x="70" y="205" width="220" height="210" rx="24" fill="#FFFFFF"/>
+    <rect x="330" y="205" width="220" height="210" rx="24" fill="#FFFFFF"/>
+    <rect x="590" y="205" width="220" height="210" rx="24" fill="#FFFFFF"/>
+    <rect x="850" y="205" width="220" height="210" rx="24" fill="#FFFFFF"/>
+    <rect x="1110" y="205" width="220" height="210" rx="24" fill="#FFF8ED"/>
+    <rect x="1370" y="205" width="160" height="210" rx="24" fill="#ECFAF5"/>
+  </g>
+
+  <g>
+    <circle cx="180" cy="255" r="25" fill="#E8F0FF"/>
+    <path d="M165 260 L177 248 L188 259 L197 245" fill="none" stroke="#2F6FED" stroke-width="5" stroke-linecap="round" stroke-linejoin="round"/>
+    <text class="node-title" x="180" y="312" text-anchor="middle">正式任务</text>
+    <text class="node-body" x="180" y="347" text-anchor="middle">铲取 → 运输 → 投放</text>
+    <text class="node-body" x="180" y="378" text-anchor="middle">源料槽 + 蓝色料斗</text>
+
+    <circle cx="440" cy="255" r="25" fill="#E8F0FF"/>
+    <path d="M428 265 L428 247 L452 247 L452 265 M434 247 L434 239 L446 239 L446 247" fill="none" stroke="#2F6FED" stroke-width="4" stroke-linejoin="round"/>
+    <text class="node-title" x="440" y="312" text-anchor="middle">专家示范</text>
+    <text class="node-body" x="440" y="347" text-anchor="middle">30 条随机化轨迹</text>
+    <text class="node-body" x="440" y="378" text-anchor="middle">成功任务监督</text>
+
+    <circle cx="700" cy="255" r="25" fill="#E8F0FF"/>
+    <ellipse cx="700" cy="246" rx="16" ry="7" fill="none" stroke="#2F6FED" stroke-width="4"/>
+    <path d="M684 246 V264 C684 274 716 274 716 264 V246" fill="none" stroke="#2F6FED" stroke-width="4"/>
+    <text class="node-title" x="700" y="312" text-anchor="middle">LeRobot 数据</text>
+    <text class="node-body" x="700" y="347" text-anchor="middle">RGB + 23D 本体感知</text>
+    <text class="node-body" x="700" y="378" text-anchor="middle">4D 动作 · 15 Hz</text>
+
+    <circle cx="960" cy="255" r="25" fill="#E8F0FF"/>
+    <path d="M945 246 H975 M945 255 H975 M945 264 H975" stroke="#2F6FED" stroke-width="4" stroke-linecap="round"/>
+    <text class="node-title" x="960" y="312" text-anchor="middle">ACT 小规模训练</text>
+    <text class="node-body" x="960" y="347" text-anchor="middle">action chunk</text>
+    <text class="node-body" x="960" y="378" text-anchor="middle">3000-step pilot</text>
+
+    <circle cx="1220" cy="255" r="25" fill="#FFF0D7"/>
+    <path d="M1205 266 L1220 239 L1235 266 Z" fill="none" stroke="#DB811E" stroke-width="4" stroke-linejoin="round"/>
+    <circle cx="1220" cy="259" r="2.8" fill="#DB811E"/>
+    <path d="M1220 248 V255" stroke="#DB811E" stroke-width="4" stroke-linecap="round"/>
+    <text class="node-title" x="1220" y="312" text-anchor="middle">闭环部署与评测</text>
+    <text class="node-body" x="1220" y="347" text-anchor="middle">发现投放阶段失配</text>
+    <text class="node-body" x="1220" y="378" text-anchor="middle">加入安全层</text>
+
+    <circle cx="1450" cy="255" r="25" fill="#DDF6ED"/>
+    <path d="M1437 255 L1447 265 L1465 244" fill="none" stroke="#159A72" stroke-width="5" stroke-linecap="round" stroke-linejoin="round"/>
+    <text class="node-title" x="1450" y="312" text-anchor="middle">恢复数据</text>
+    <text class="node-body" x="1450" y="347" text-anchor="middle">ACT 前半程</text>
+    <text class="node-body" x="1450" y="378" text-anchor="middle">专家接管投放</text>
+  </g>
+
+  <g fill="none" stroke="#2F6FED" stroke-width="4" marker-end="url(#arrowBlue)">
+    <path d="M290 310 H320"/>
+    <path d="M550 310 H580"/>
+    <path d="M810 310 H840"/>
+    <path d="M1070 310 H1100"/>
+  </g>
+  <path d="M1330 310 H1360" fill="none" stroke="#159A72" stroke-width="4" marker-end="url(#arrowGreen)"/>
+
+  <g>
+    <rect x="73" y="462" width="238" height="42" rx="21" fill="#E8F0FF"/>
+    <text class="tag" x="192" y="489" text-anchor="middle" fill="#2F6FED">任务、数据、训练均已实现</text>
+    <rect x="1110" y="462" width="220" height="42" rx="21" fill="#FFF0D7"/>
+    <text class="tag" x="1220" y="489" text-anchor="middle" fill="#B66513">问题已被闭环评测定位</text>
+    <rect x="1362" y="462" width="176" height="42" rx="21" fill="#DDF6ED"/>
+    <text class="tag" x="1450" y="489" text-anchor="middle" fill="#117B5C">单条恢复已成功</text>
+  </g>
+
+  <path d="M1450 520 C1450 635 830 650 700 435" fill="none" stroke="#159A72" stroke-width="4" stroke-dasharray="12 10" marker-end="url(#arrowGreen)"/>
+  <rect x="940" y="594" width="320" height="48" rx="24" fill="#FFFFFF" stroke="#B8DCCD" stroke-width="2"/>
+  <text class="arrow-label" x="1100" y="625" text-anchor="middle">下一步：采集 6–10 条恢复轨迹并回灌训练</text>
+</svg>

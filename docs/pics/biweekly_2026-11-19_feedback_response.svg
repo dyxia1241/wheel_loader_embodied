@@ -1,0 +1,99 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1600" height="900" viewBox="0 0 1600 900">
+  <defs>
+    <filter id="shadow" x="-20%" y="-20%" width="140%" height="150%">
+      <feDropShadow dx="0" dy="8" stdDeviation="11" flood-color="#183B66" flood-opacity="0.10"/>
+    </filter>
+    <marker id="arrow" markerWidth="12" markerHeight="12" refX="10" refY="6" orient="auto">
+      <path d="M0,0 L12,6 L0,12 Z" fill="#2F6FED"/>
+    </marker>
+    <style>
+      text { font-family: "Noto Sans CJK SC", "Microsoft YaHei", sans-serif; fill: #18324A; }
+      .title { font-size: 40px; font-weight: 700; }
+      .subtitle { font-size: 20px; fill: #64778B; }
+      .head { font-size: 22px; font-weight: 700; }
+      .row-title { font-size: 22px; font-weight: 700; }
+      .body { font-size: 18px; fill: #587086; }
+      .metric { font-size: 20px; font-weight: 700; fill: #117B5C; }
+      .claim { font-size: 27px; font-weight: 700; fill: #173E68; }
+    </style>
+  </defs>
+
+  <rect width="1600" height="900" fill="#F6F9FD"/>
+  <text class="title" x="80" y="72">上周意见 → 本周修改 → 可验证结果</text>
+  <text class="subtitle" x="80" y="112">我把重点从“单次把东西铲走”收束到“料堆变化时，铲装动作如何随进程改变”</text>
+
+  <g>
+    <rect x="70" y="155" width="320" height="58" rx="16" fill="#E9F0FF"/>
+    <rect x="445" y="155" width="600" height="58" rx="16" fill="#E9F0FF"/>
+    <rect x="1100" y="155" width="430" height="58" rx="16" fill="#E6F7F1"/>
+    <text class="head" x="230" y="193" text-anchor="middle">学长上周的意见</text>
+    <text class="head" x="745" y="193" text-anchor="middle">我这周做的修改</text>
+    <text class="head" x="1315" y="193" text-anchor="middle">现在能拿出的证据</text>
+  </g>
+
+  <g filter="url(#shadow)">
+    <rect x="70" y="245" width="320" height="120" rx="20" fill="#FFFFFF"/>
+    <rect x="445" y="245" width="600" height="120" rx="20" fill="#FFFFFF"/>
+    <rect x="1100" y="245" width="430" height="120" rx="20" fill="#FFFFFF"/>
+
+    <rect x="70" y="390" width="320" height="120" rx="20" fill="#FFFFFF"/>
+    <rect x="445" y="390" width="600" height="120" rx="20" fill="#FFFFFF"/>
+    <rect x="1100" y="390" width="430" height="120" rx="20" fill="#FFFFFF"/>
+
+    <rect x="70" y="535" width="320" height="120" rx="20" fill="#FFFFFF"/>
+    <rect x="445" y="535" width="600" height="120" rx="20" fill="#FFFFFF"/>
+    <rect x="1100" y="535" width="430" height="120" rx="20" fill="#FFFFFF"/>
+
+    <rect x="70" y="680" width="320" height="120" rx="20" fill="#FFFFFF"/>
+    <rect x="445" y="680" width="600" height="120" rx="20" fill="#FFFFFF"/>
+    <rect x="1100" y="680" width="430" height="120" rx="20" fill="#FFFFFF"/>
+  </g>
+
+  <g fill="none" stroke="#2F6FED" stroke-width="3" marker-end="url(#arrow)">
+    <path d="M400 305 H430"/><path d="M1055 305 H1085"/>
+    <path d="M400 450 H430"/><path d="M1055 450 H1085"/>
+    <path d="M400 595 H430"/><path d="M1055 595 H1085"/>
+    <path d="M400 740 H430"/><path d="M1055 740 H1085"/>
+  </g>
+
+  <g>
+    <text class="row-title" x="230" y="288" text-anchor="middle">物料要更像散料</text>
+    <text class="body" x="230" y="322" text-anchor="middle">小体积、数量更多</text>
+    <text class="body" x="230" y="348" text-anchor="middle">不能再用几个大方块代替</text>
+    <text class="row-title" x="480" y="286">建立 160 颗粒中间模型</text>
+    <text class="body" x="480" y="320">缩小单颗粒体积，加入圆角碰撞与摩擦；保留可数、可追踪的优点</text>
+    <text class="body" x="480" y="348">同时保留“还不是真实沙土”的边界</text>
+    <text class="metric" x="1135" y="296">160 颗可追踪物料</text>
+    <text class="body" x="1135" y="330">可统计铲入、送达、洒落和越界</text>
+
+    <text class="row-title" x="230" y="433" text-anchor="middle">动作要随进程变化</text>
+    <text class="body" x="230" y="467" text-anchor="middle">满料堆和低料堆</text>
+    <text class="body" x="230" y="493" text-anchor="middle">不应重复同一条动作</text>
+    <text class="row-title" x="480" y="431">把任务改成多循环铲装</text>
+    <text class="body" x="480" y="465">第一铲、第二铲、第三铲分别记录料堆高度、切入、收斗、抬升和卸料</text>
+    <text class="body" x="480" y="493">后来循环使用独立动作阶段和失败诊断</text>
+    <text class="metric" x="1135" y="441">固定种子完成 3 次循环</text>
+    <text class="body" x="1135" y="475">装载/送达：8 → 5 → 4 颗</text>
+
+    <text class="row-title" x="230" y="578" text-anchor="middle">缩短料槽与倒斗距离</text>
+    <text class="body" x="230" y="612" text-anchor="middle">先把问题集中在铲装</text>
+    <text class="body" x="230" y="638" text-anchor="middle">不要让导航喧宾夺主</text>
+    <text class="row-title" x="480" y="576">重排成紧凑的定点作业场景</text>
+    <text class="body" x="480" y="610">源料槽、短运输通道和接料斗组成最小闭环；料槽带斜面辅助回落</text>
+    <text class="body" x="480" y="638">任务仍然包含铲取、运输、投放，但路径更短</text>
+    <text class="metric" x="1135" y="586">两循环闭环已通过</text>
+    <text class="body" x="1135" y="620">装载/送达：6 → 4；仅洒落 1 颗</text>
+
+    <text class="row-title" x="230" y="723" text-anchor="middle">车辆不能压进物料</text>
+    <text class="body" x="230" y="757" text-anchor="middle">动作要符合施工直觉</text>
+    <text class="body" x="230" y="783" text-anchor="middle">并且能被客观检查</text>
+    <text class="row-title" x="480" y="721">加入车辆通道和硬性安全门槛</text>
+    <text class="body" x="480" y="755">限制轮胎—物料接触、物料越界和接料斗净空；失败就终止，不算成功</text>
+    <text class="body" x="480" y="783">所有验证均为单环境、headless、资源受控</text>
+    <text class="metric" x="1135" y="731">轮胎接触 0；越界 0</text>
+    <text class="body" x="1135" y="765">峰值显存约 3.5 GiB，无 OOM</text>
+  </g>
+
+  <rect x="270" y="832" width="1060" height="48" rx="24" fill="#E8F0FF"/>
+  <text class="claim" x="800" y="865" text-anchor="middle">本周最重要的变化：任务从一次性演示，变成了可重复、可分阶段、可量化的多循环铲装基准</text>
+</svg>
