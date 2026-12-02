@@ -120,16 +120,17 @@ class FixedPlannerConfig:
     transport_later_bucket_rad: float = -0.45
     reverse_clear_timeout_s: float = 9.00
 
-    # Rule 2 — Transit to compact receiver: two-leg corridor waypoints + steady cruise
-    receiver_entry_waypoint_xy: tuple[float, float] = (5.20, -4.10)
-    receiver_navigation_target_xy: tuple[float, float] = (7.80, -10.10)
-    receiver_first_entry_switch_y: float = -2.60
-    receiver_later_entry_switch_y: float = -2.40
+    # Rule 2 — Transit to compact receiver: two-leg west-yard corridor + centered high approach
+    receiver_entry_waypoint_xy: tuple[float, float] = (4.10, -3.70)
+    receiver_navigation_target_xy: tuple[float, float] = (8.60, -8.80)
+    receiver_first_entry_switch_y: float = -2.20
+    receiver_later_entry_switch_y: float = -2.20
     receiver_alignment_rad: float = 0.25
-    receiver_dump_alignment_rad: float = 0.50
-    receiver_first_dump_clearance_m: float = 0.90
-    receiver_later_dump_clearance_m: float = 0.90
-    receiver_payload_over_max_clearance_m: float = 1.40
+    receiver_dump_alignment_rad: float = 0.30
+    receiver_first_dump_clearance_m: float = 0.85
+    receiver_later_dump_clearance_m: float = 0.85
+    receiver_payload_over_max_clearance_m: float = 1.05
+    receiver_prelift_clearance_m: float = 3.20
     receiver_turn_speed: float = 0.65
     receiver_approach_speed: float = 0.62
     receiver_steering_gain: float = 1.15
@@ -143,17 +144,17 @@ class FixedPlannerConfig:
     transit_timeout_s: float = 30.0
 
     # Rule 3 — Dump, shake, release and same-ID verification
-    dump_first_boom_rad: float = 0.30
-    dump_later_boom_rad: float = 0.30
+    dump_first_boom_rad: float = 0.46
+    dump_later_boom_rad: float = 0.46
     dump_bucket_rad: float = 1.28
-    dump_shake_bucket_rad: float = 0.35
-    dump_shake_s: float = 1.50
-    dump_shake_half_period_s: float = 0.65
-    dump_timeout_s: float = 4.00
+    dump_shake_bucket_rad: float = 0.82
+    dump_shake_s: float = 2.00
+    dump_shake_half_period_s: float = 0.55
+    dump_timeout_s: float = 6.50
     release_clearance_m: float = 2.50
     separation_speed: float = -0.65
-    separation_boom_rad: float = 0.42
-    separation_first_bucket_rad: float = 0.35
+    separation_boom_rad: float = 0.55
+    separation_first_bucket_rad: float = 1.28
     separation_later_bucket_rad: float = 1.28
     verify_settle_timeout_s: float = 14.0
     redump_settle_s: float = 1.00
@@ -712,6 +713,8 @@ class FixedTransferPlanner:
         payload_over = (
             snap.payload_over_receiver_count >= contract.min_delivered_same_id
             and snap.hopper_clearance_m <= self.cfg.receiver_payload_over_max_clearance_m
+            and dump_aligned
+            and not use_entry
         )
         clearance_ready = (
             snap.hopper_clearance_m <= dump_clearance and dump_aligned and not use_entry
@@ -752,9 +755,19 @@ class FixedTransferPlanner:
             else:
                 self._unstick_start_step = None
 
+        transit_boom = (
+            self.cfg.dump_first_boom_rad
+            if self.trip_index == 1
+            else self.cfg.dump_later_boom_rad
+        )
+        boom_target = (
+            transit_boom
+            if snap.hopper_clearance_m <= self.cfg.receiver_prelift_clearance_m
+            else self.cfg.transport_boom_rad
+        )
         return self._smooth_targets(
             wheel,
-            self.cfg.transport_boom_rad,
+            boom_target,
             self._transport_bucket_rad(),
             steering,
         )
@@ -783,12 +796,17 @@ class FixedTransferPlanner:
                 self._sync_phase_hint()
                 return self._step_dump_and_verify(snap, step_dt)
             half_period_steps = max(1, round(self.cfg.dump_shake_half_period_s / step_dt))
-            shake_inward = (self._dump_substage_step // half_period_steps) % 2 == 0
-            bucket_target = (
-                self.cfg.dump_shake_bucket_rad
-                if shake_inward
-                else self.cfg.dump_bucket_rad
-            )
+            # Tip cleanly to full dump first before starting brisk shake cycles so
+            # stones pour out smoothly without re-curling halfway through the dump.
+            if snap.bucket_rad < self.cfg.dump_bucket_rad - 0.16 and sub_elapsed_s < 3.2:
+                bucket_target = self.cfg.dump_bucket_rad
+            else:
+                shake_inward = (self._dump_substage_step // half_period_steps) % 2 == 1
+                bucket_target = (
+                    self.cfg.dump_shake_bucket_rad
+                    if shake_inward
+                    else self.cfg.dump_bucket_rad
+                )
             self._dump_substage_step += 1
             return self._smooth_targets(
                 0.0, dump_boom, bucket_target, snap.steering_rad, dumping=True

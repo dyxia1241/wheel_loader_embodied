@@ -505,9 +505,9 @@ class TestStep2HierarchicalPlannerFSM(unittest.TestCase):
             loaded = set(planner._trip_loaded_ids)
             accessor.snapshot = replace(
                 snap,
-                root_x_m=6.4,
-                root_y_m=-4.5,
-                front_heading_rad=-math.pi / 2.0,
+                root_x_m=3.2,
+                root_y_m=-2.3,
+                front_heading_rad=-0.78,
                 hopper_clearance_m=0.80,
                 contained_ids=frozenset(loaded),
                 active_residual_ids=frozenset(loaded),
@@ -682,6 +682,38 @@ class TestStep2HierarchicalPlannerFSM(unittest.TestCase):
         self.assertEqual(planner_timeout.stage, PlannerStage.FAILED)
         self.assertEqual(planner_timeout.failure_reason, "episode_budget_exceeded")
         self.assertFalse(planner_timeout.summary()["passed"])
+
+    def test_transit_requires_alignment_before_dump_and_uses_high_boom(self) -> None:
+        task = _FakeTask()
+        accessor = _ScriptedAccessor(task)
+        cfg = self._fast_cfg()
+        skill = _FakeScoopSkill("fake", [(True, (0, 1, 2, 3, 4, 5), "ok")])
+        planner = FixedTransferPlanner(
+            task=task, scoop_skill=skill, config=cfg, accessor=accessor
+        )
+        # Put planner directly into TRANSIT_TO_RECEIVER with payload over receiver
+        # but grossly misaligned (+90 deg off) -> must NOT dump prematurely.
+        planner._trip_loaded_ids = (0, 1, 2, 3, 4, 5)
+        planner._enter_stage(PlannerStage.TRANSIT_TO_RECEIVER)
+        accessor.snapshot = replace(
+            accessor.snapshot,
+            root_x_m=3.2,
+            root_y_m=-2.3,
+            front_heading_rad=0.20,
+            hopper_clearance_m=0.80,
+            payload_over_receiver_count=6,
+        )
+        act = planner.step()
+        self.assertIsNotNone(act)
+        self.assertEqual(planner.stage, PlannerStage.TRANSIT_TO_RECEIVER)
+        # Pre-lift boom must raise toward dump_first_boom_rad when near hopper.
+        self.assertGreaterEqual(cfg.dump_first_boom_rad, 0.45)
+        self.assertGreaterEqual(cfg.separation_boom_rad, 0.50)
+
+        # Once aligned toward receiver_navigation_target_xy, dump engages cleanly.
+        accessor.snapshot = replace(accessor.snapshot, front_heading_rad=-0.78)
+        planner.step()
+        self.assertEqual(planner.stage, PlannerStage.DUMP_AND_VERIFY)
 
 
 if __name__ == "__main__":

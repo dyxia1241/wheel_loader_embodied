@@ -212,10 +212,10 @@ def _apply_quarry_visuals(scene_cfg: TwoScoopTransferSceneCfg) -> None:
         setattr(scene_cfg, f"{side}_lane_marker", lane)
 
     for cone_name, cx, cy in (
-        ("left_cone", 5.45, 2.70),
-        ("right_cone", 5.45, -2.70),
-        ("rear_left_cone", 11.15, 2.70),
-        ("rear_right_cone", 11.15, -2.70),
+        ("left_cone", 5.50, 3.05),
+        ("right_cone", 10.65, -8.85),
+        ("rear_left_cone", 11.35, 3.05),
+        ("rear_right_cone", 11.35, -2.75),
     ):
         cone = deepcopy(getattr(scene_cfg, cone_name))
         cone.spawn.visual_material = CONE_ORANGE_VISUAL
@@ -340,11 +340,11 @@ class TwoScoopTransferSceneCfg(GranularMultiCycleSceneCfg):
     bunker_post_l = _visual_box("BunkerPostL", (0.14, 0.18, 0.72), (6.24, 2.13, 1.05), SAFETY_AMBER_VISUAL)
     bunker_post_r = _visual_box("BunkerPostR", (0.14, 0.18, 0.72), (6.24, -2.13, 1.05), SAFETY_AMBER_VISUAL)
 
-    # Purely visual safety-cone dark rubber bases (matches updated cone XY positions).
-    cone_base_fl = _visual_box("ConeBaseFL", (0.46, 0.46, 0.045), (5.45, 2.70, 0.045), DARK_RUBBER_VISUAL)
-    cone_base_fr = _visual_box("ConeBaseFR", (0.46, 0.46, 0.045), (5.45, -2.70, 0.045), DARK_RUBBER_VISUAL)
-    cone_base_rl = _visual_box("ConeBaseRL", (0.46, 0.46, 0.045), (11.15, 2.70, 0.045), DARK_RUBBER_VISUAL)
-    cone_base_rr = _visual_box("ConeBaseRR", (0.46, 0.46, 0.045), (11.15, -2.70, 0.045), DARK_RUBBER_VISUAL)
+    # Purely visual safety-cone dark rubber bases (matches updated cone XY positions outside haul corridor).
+    cone_base_fl = _visual_box("ConeBaseFL", (0.46, 0.46, 0.045), (5.50, 3.05, 0.045), DARK_RUBBER_VISUAL)
+    cone_base_fr = _visual_box("ConeBaseFR", (0.46, 0.46, 0.045), (10.65, -8.85, 0.045), DARK_RUBBER_VISUAL)
+    cone_base_rl = _visual_box("ConeBaseRL", (0.46, 0.46, 0.045), (11.35, 3.05, 0.045), DARK_RUBBER_VISUAL)
+    cone_base_rr = _visual_box("ConeBaseRR", (0.46, 0.46, 0.045), (11.35, -2.75, 0.045), DARK_RUBBER_VISUAL)
 
     # Purely visual exterior hopper safety-amber accent bands & full-height structural steel ribs.
     hopper_trim_near = _visual_box(
@@ -397,6 +397,9 @@ class TwoScoopTransferEnvCfg(WheelLoaderGranularFeasibility160EnvCfg):
     episode_length_s = EPISODE_LENGTH_S
     particle_count = PARTICLE_COUNT
     target_cycles = TARGET_CYCLES
+    # Allow full high-dump boom clearance above the 0.95 m hopper rim and dumped pile
+    # while staying well inside the physical boom_lift_joint limit [-0.175, 0.960].
+    boom_target_range = (-0.17, 0.65)
 
     # Canonical apron profile: 4 / 14 / 24 deg bed + 38 deg steel side cheeks.
     transfer_apron_v1 = True
