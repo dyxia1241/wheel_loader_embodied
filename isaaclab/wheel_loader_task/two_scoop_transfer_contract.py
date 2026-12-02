@@ -13,7 +13,7 @@ import json
 
 
 TWO_SCOOP_TRANSFER_TASK_ID = "Isaac-WheelLoader-TwoScoopTransfer-Direct-v0"
-FROZEN_SCENE_PROFILE = "transfer_apron_steeper_v1"
+FROZEN_SCENE_PROFILE = "transfer_apron_cheeked_v1"
 FROZEN_ASSET_PROFILE = "two_scoop_v6"
 
 PARTICLE_COUNT = 160
@@ -23,10 +23,14 @@ LOCAL_SCOOP_BUDGET_S = 28.0
 MAX_SCOOP_ATTEMPTS_PER_TRIP = 2
 FROZEN_EVAL_SEEDS = (42, 43, 44, 45, 46)
 
-# Validated 4 / 14 / 24 degree transfer apron geometry (frozen).
+# Balanced 4 / 14 / 24 deg longitudinal apron with 38 deg brushed-steel side cheeks
+# outside a 3.10 m flat center bucket corridor (keeps realistic excavation resistance
+# while letting side-wing spillage slide back toward the center lane).
 FROZEN_APRON_PITCHES_DEG = (4.0, 14.0, 24.0)
-FROZEN_APRON_WORKING_WIDTH_M = 3.80
-FROZEN_APRON_MOUTH_WIDTH_M = 4.30
+FROZEN_APRON_WORKING_WIDTH_M = 4.10
+FROZEN_APRON_CHANNEL_WIDTH_M = 3.10
+FROZEN_APRON_MOUTH_WIDTH_M = 4.50
+FROZEN_APRON_SIDE_CHEEK_DEG = 38.0
 
 
 @dataclass(frozen=True)
@@ -63,7 +67,9 @@ def frozen_contract_dict() -> dict:
         "max_scoop_attempts_per_trip": MAX_SCOOP_ATTEMPTS_PER_TRIP,
         "apron_pitches_deg": list(FROZEN_APRON_PITCHES_DEG),
         "apron_working_width_m": FROZEN_APRON_WORKING_WIDTH_M,
+        "apron_channel_width_m": FROZEN_APRON_CHANNEL_WIDTH_M,
         "apron_mouth_width_m": FROZEN_APRON_MOUTH_WIDTH_M,
+        "apron_side_cheek_deg": FROZEN_APRON_SIDE_CHEEK_DEG,
         "trips": [asdict(entry) for entry in FROZEN_TRIPS],
         "safety": {
             "max_wheel_material_contact_violations": 0,
@@ -185,9 +191,10 @@ def validate_frozen_two_scoop_cfg(cfg: object) -> None:
     if not (
         getattr(cfg, "transfer_apron_v1", False)
         and getattr(cfg, "steeper_transfer_apron", False)
+        and getattr(cfg, "side_cheek_apron", False)
     ):
         raise ValueError(
-            "TwoScoopTransferEnv is frozen to the steeper 4/14/24 deg transfer apron."
+            "TwoScoopTransferEnv requires the 4/14/24 deg side-cheeked transfer apron."
         )
     if getattr(cfg, "raised_pickup_apron", False) or getattr(
         cfg, "gravity_funnel_apron", False
@@ -226,8 +233,10 @@ def validate_frozen_two_scoop_cfg(cfg: object) -> None:
 
 __all__ = [
     "EPISODE_LENGTH_S",
+    "FROZEN_APRON_CHANNEL_WIDTH_M",
     "FROZEN_APRON_MOUTH_WIDTH_M",
     "FROZEN_APRON_PITCHES_DEG",
+    "FROZEN_APRON_SIDE_CHEEK_DEG",
     "FROZEN_APRON_WORKING_WIDTH_M",
     "FROZEN_ASSET_PROFILE",
     "FROZEN_EVAL_SEEDS",

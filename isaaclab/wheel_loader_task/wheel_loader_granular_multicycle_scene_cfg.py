@@ -88,6 +88,11 @@ GRANULAR_APRON_MATERIAL = sim_utils.RigidBodyMaterialCfg(
     dynamic_friction=0.22,
     restitution=0.0,
 )
+GRANULAR_CHEEK_STEEL_MATERIAL = sim_utils.RigidBodyMaterialCfg(
+    static_friction=0.14,
+    dynamic_friction=0.10,
+    restitution=0.0,
+)
 # The rigid-cylinder wheels do not model tire lateral slip or differentials.
 # A slightly lower V5-only yard friction prevents non-physical scrub locking
 # during a loaded articulated turn while retaining ample longitudinal grip.
@@ -164,18 +169,37 @@ def _particle_cfg(index: int, position: tuple[float, float, float], *, heavy=Fal
     )
 
 
-def apply_transfer_apron(scene_cfg, *, steeper=False, funnel=False) -> dict:
+def apply_transfer_apron(scene_cfg, *, steeper=False, funnel=False, side_cheeks=False) -> dict:
     """Install the new physical vat and initial pile while retaining loader/receiver."""
     if funnel:
+        steeper = True
+        side_cheeks = False
+    elif side_cheeks:
         steeper = True
     template = scene_cfg.pickup_floor
     slabs = {}
     segments = transfer_apron.surface_segments(steeper, funnel)
     pitches = (transfer_apron.FUNNEL_PITCHES_DEG if funnel else
         transfer_apron.STEEPER_PITCHES_DEG if steeper else transfer_apron.BASE_PITCHES_DEG)
-    width = transfer_apron.working_width(funnel=funnel)
-    back_wall_height = max(FEED_BACK_WALL_SIZE[2], segments[-1][1][1] + .45)
-    feed_wall_height = max(1.34, segments[-1][1][1] + .42) if steeper else 1.34
+    width = transfer_apron.working_width(funnel=funnel, side_cheeks=side_cheeks)
+    wall_t = (
+        transfer_apron.CHEEK_WALL_THICKNESS_M
+        if side_cheeks
+        else transfer_apron.WALL_THICKNESS_M
+    )
+    cheek_rise = (
+        math.tan(math.radians(transfer_apron.CHEEK_SIDE_PITCH_DEG))
+        * (transfer_apron.CHEEK_OUTER_WIDTH_M - transfer_apron.CHEEK_CHANNEL_WIDTH_M)
+        / 2
+        if side_cheeks
+        else 0.0
+    )
+    back_wall_height = max(FEED_BACK_WALL_SIZE[2], segments[-1][1][1] + cheek_rise + 0.28)
+    feed_wall_height = (
+        max(1.34, segments[-1][1][1] + cheek_rise + 0.28)
+        if steeper
+        else 1.34
+    )
     for name, segment in zip(("pickup_recovery_floor", "pickup_floor", "pickup_transition", "feed_ramp"),
                              segments, strict=True):
         existing = getattr(scene_cfg, name)
@@ -188,6 +212,7 @@ def apply_transfer_apron(scene_cfg, *, steeper=False, funnel=False) -> dict:
         asset.init_state.rot = geometry["rotation_xyzw"]
         setattr(scene_cfg, name, asset)
         slabs[name] = geometry
+    cheek_specs = {}
     for side, sign in (("left", 1), ("right", -1)):
         if funnel:
             funnel_side_segments = ((segments[0][0], segments[1][1]), segments[2], segments[3])
@@ -203,41 +228,134 @@ def apply_transfer_apron(scene_cfg, *, steeper=False, funnel=False) -> dict:
             continue
         name = f"{side}_pocket_curb"
         asset = deepcopy(getattr(scene_cfg, name))
-        geometry = transfer_apron.curb_geometry(sign)
+        geometry = transfer_apron.curb_geometry(sign, side_cheeks=side_cheeks)
         asset.spawn.size = geometry["size"]
         asset.init_state.pos = geometry["position"]
         asset.init_state.rot = geometry["rotation_xyzw"]
         setattr(scene_cfg, name, asset)
-        wall_y = sign * (width + transfer_apron.WALL_THICKNESS_M) / 2
-        for section, front, rear, height in (("apron", 6.69, transfer_apron.FEED_START_M,
-                0.48 if steeper else 0.42), ("feed", transfer_apron.FEED_START_M, 11.08,
-                feed_wall_height)):
+        wall_y = sign * (width + wall_t) / 2
+        apron_front = transfer_apron.CHEEK_START_X_M if side_cheeks else 6.69
+        apron_height = (
+            feed_wall_height
+            if side_cheeks
+            else (0.48 if steeper else 0.42)
+        )
+        for section, front, rear, height in (
+            ("apron", apron_front, transfer_apron.FEED_START_M, apron_height),
+            ("feed", transfer_apron.FEED_START_M, 11.10 if side_cheeks else 11.08, feed_wall_height),
+        ):
             name = f"{side}_{section}_wall"
             asset = deepcopy(getattr(scene_cfg, name))
-            asset.spawn.size = (rear - front, transfer_apron.WALL_THICKNESS_M, height)
+            asset.spawn.size = (rear - front, wall_t, height)
             asset.init_state.pos = ((front + rear) / 2, wall_y, height / 2)
             setattr(scene_cfg, name, asset)
+        if side_cheeks:
+            for part_suffix, cheek_seg in zip(
+                ("deck", "transition", "feeder"),
+                transfer_apron.cheek_segments(),
+                strict=True,
+            ):
+                field_name = f"{side}_cheek_{part_suffix}"
+                geometry = transfer_apron.cheek_side_geometry(sign, *cheek_seg)
+                cheek_asset = AssetBaseCfg(
+                    prim_path=f"{{ENV_REGEX_NS}}/{side.title()}Cheek{part_suffix.title()}",
+                    spawn=sim_utils.CuboidCfg(
+                        size=geometry["size"],
+                        collision_props=sim_utils.CollisionPropertiesCfg(),
+                        physics_material=GRANULAR_CHEEK_STEEL_MATERIAL,
+                        visual_material=sim_utils.PreviewSurfaceCfg(
+                            diffuse_color=(0.14, 0.15, 0.17),
+                            metallic=0.58,
+                            roughness=0.45,
+                        ),
+                    ),
+                    init_state=AssetBaseCfg.InitialStateCfg(
+                        pos=geometry["position"],
+                        rot=geometry["rotation_xyzw"],
+                    ),
+                )
+                setattr(scene_cfg, field_name, cheek_asset)
+                cheek_specs[field_name] = geometry
+            # Visual concrete backing plinth beneath the outer deck cheek so the
+            # front face of the bunker has zero hollow underside gap.
+            plinth_width = 0.28
+            plinth_height = 0.24
+            plinth_len = transfer_apron.DECK_END_M - transfer_apron.CHEEK_START_X_M
+            setattr(
+                scene_cfg,
+                f"{side}_cheek_plinth",
+                AssetBaseCfg(
+                    prim_path=f"{{ENV_REGEX_NS}}/{side.title()}CheekPlinth",
+                    spawn=sim_utils.CuboidCfg(
+                        size=(plinth_len, plinth_width, plinth_height),
+                        visual_material=RECOVERY_GREY,
+                    ),
+                    init_state=AssetBaseCfg.InitialStateCfg(
+                        pos=(
+                            0.5 * (transfer_apron.CHEEK_START_X_M + transfer_apron.DECK_END_M),
+                            sign * (width / 2 - plinth_width / 2),
+                            0.5 * plinth_height + 0.03,
+                        ),
+                    ),
+                ),
+            )
     wall = deepcopy(scene_cfg.back_wall)
     wall.spawn.size = (FEED_BACK_WALL_SIZE[0],
-                       width + 2 * transfer_apron.WALL_THICKNESS_M,
+                       width + 2 * wall_t,
                        back_wall_height)
     if steeper:
         wall.init_state.pos = (*FEED_BACK_WALL_CENTER[:2], back_wall_height / 2)
     scene_cfg.back_wall = wall
     scene_cfg.payload_cubes = RigidObjectCollectionCfg(rigid_objects={
         f"particle_{index:03d}": _particle_cfg(index, pos, heavy=funnel)
-        for index, pos in enumerate(transfer_apron.particle_positions(steeper=steeper, funnel=funnel))
+        for index, pos in enumerate(
+            transfer_apron.particle_positions(
+                steeper=steeper, funnel=funnel, side_cheeks=side_cheeks
+            )
+        )
     })
-    schema = (transfer_apron.GRAVITY_FUNNEL_PROFILE if funnel else
-        transfer_apron.STEEPER_PROFILE if steeper else transfer_apron.PROFILE)
-    return {"schema": schema, "slabs": slabs,
-        "mouth_width_m": transfer_apron.FUNNEL_MOUTH_WIDTH_M if funnel else transfer_apron.MOUTH_WIDTH_M,
+    schema = (
+        transfer_apron.GRAVITY_FUNNEL_PROFILE
+        if funnel
+        else transfer_apron.SIDE_CHEEK_PROFILE
+        if side_cheeks
+        else transfer_apron.STEEPER_PROFILE
+        if steeper
+        else transfer_apron.PROFILE
+    )
+    return {
+        "schema": schema,
+        "slabs": slabs,
+        "cheeks": cheek_specs,
+        "mouth_width_m": (
+            transfer_apron.FUNNEL_MOUTH_WIDTH_M
+            if funnel
+            else transfer_apron.CHEEK_MOUTH_WIDTH_M
+            if side_cheeks
+            else transfer_apron.MOUTH_WIDTH_M
+        ),
         "working_width_m": width,
-        "central_channel_width_m": transfer_apron.FUNNEL_CHANNEL_WIDTH_M if funnel else width,
-        "side_pitch_deg": transfer_apron.FUNNEL_SIDE_PITCH_DEG if funnel else None,
+        "central_channel_width_m": (
+            transfer_apron.FUNNEL_CHANNEL_WIDTH_M
+            if funnel
+            else transfer_apron.CHEEK_CHANNEL_WIDTH_M
+            if side_cheeks
+            else width
+        ),
+        "side_pitch_deg": (
+            transfer_apron.FUNNEL_SIDE_PITCH_DEG
+            if funnel
+            else transfer_apron.CHEEK_SIDE_PITCH_DEG
+            if side_cheeks
+            else None
+        ),
         "particle_mass_kg": transfer_apron.FUNNEL_PARTICLE_MASS_KG if funnel else 3.5,
-        "initial_deck_particles": 96, "initial_feeder_particles": 64,
-        "deck_pitch_deg": pitches[0], "transition_pitch_deg": pitches[1], "feeder_pitch_deg": pitches[2]}
+        "initial_deck_particles": 96,
+        "initial_feeder_particles": 64,
+        "deck_pitch_deg": pitches[0],
+        "transition_pitch_deg": pitches[1],
+        "feeder_pitch_deg": pitches[2],
+    }
 
 
 def _colliding_hopper_part(
@@ -298,6 +416,14 @@ class GranularMultiCycleSceneCfg(GravityFeedLoadingBaySceneCfg):
     )
     loader = GRANULAR_WHEEL_LOADER_CFG
     pickup_transition: AssetBaseCfg | None = None
+    left_cheek_deck: AssetBaseCfg | None = None
+    left_cheek_transition: AssetBaseCfg | None = None
+    left_cheek_feeder: AssetBaseCfg | None = None
+    right_cheek_deck: AssetBaseCfg | None = None
+    right_cheek_transition: AssetBaseCfg | None = None
+    right_cheek_feeder: AssetBaseCfg | None = None
+    left_cheek_plinth: AssetBaseCfg | None = None
+    right_cheek_plinth: AssetBaseCfg | None = None
     pickup_floor = AssetBaseCfg(
         prim_path="{ENV_REGEX_NS}/PickupFloor",
         spawn=sim_utils.CuboidCfg(

@@ -43,12 +43,12 @@ WITHDRAWAL_STAGES = frozenset({"reverse", "withdraw", "withdrawal", "reverse_cle
 
 
 def _source_footprint(local: torch.Tensor, margin: float = 0.0, *, transfer: bool = False,
-                      funnel: bool = False) -> torch.Tensor:
+                      funnel: bool = False, side_cheeks: bool = False) -> torch.Tensor:
     x, y = local[..., 0], local[..., 1]
     if transfer:
         return ((x >= transfer_apron.SURFACE_POINTS[0][0] - margin)
             & (x <= transfer_apron.BACK_FACE_M + margin)
-            & (y.abs() <= transfer_apron.working_width(funnel=funnel) / 2 + margin))
+            & (y.abs() <= transfer_apron.working_width(funnel=funnel, side_cheeks=side_cheeks) / 2 + margin))
     return (
         (x >= SOURCE_FRONT_X - margin)
         & (x <= SOURCE_REAR_X + margin)
@@ -58,17 +58,25 @@ def _source_footprint(local: torch.Tensor, margin: float = 0.0, *, transfer: boo
 
 def _source_surface_z(local: torch.Tensor, *, raised_pickup_apron: bool = False,
                       transfer: bool = False, steeper: bool = False,
-                      funnel: bool = False) -> torch.Tensor:
+                      funnel: bool = False, side_cheeks: bool = False) -> torch.Tensor:
     """Height of the collision top at an XY point, using the V5 layout."""
     x = local[..., 0]
     if transfer:
+        eff_steeper = steeper or side_cheeks
         result = torch.zeros_like(x)
-        inside_width = local[..., 1].abs() <= transfer_apron.working_width(funnel=funnel) / 2
-        for (x0, z0), (x1, z1) in transfer_apron.surface_segments(steeper, funnel):
+        inside_width = (
+            local[..., 1].abs()
+            <= transfer_apron.working_width(funnel=funnel, side_cheeks=side_cheeks) / 2
+        )
+        for (x0, z0), (x1, z1) in transfer_apron.surface_segments(eff_steeper, funnel):
             height = z0 + (z1 - z0) * (x - x0) / (x1 - x0)
             if funnel:
                 lateral = (local[..., 1].abs() - transfer_apron.FUNNEL_CHANNEL_WIDTH_M / 2).clamp_min(0)
                 height = height + math.tan(math.radians(transfer_apron.FUNNEL_SIDE_PITCH_DEG)) * lateral
+            elif side_cheeks:
+                lateral = (local[..., 1].abs() - transfer_apron.CHEEK_CHANNEL_WIDTH_M / 2).clamp_min(0)
+                cheek_lift = math.tan(math.radians(transfer_apron.CHEEK_SIDE_PITCH_DEG)) * lateral
+                height = torch.where(x >= transfer_apron.CHEEK_START_X_M, height + cheek_lift, height)
             result = torch.where(inside_width & (x >= x0) & (x <= x1), height, result)
         return result
     apron = (
@@ -114,6 +122,7 @@ class ScoopMetrics:
         self.transfer_apron = getattr(task.cfg, "transfer_apron_v1", False)
         self.steeper_apron = getattr(task.cfg, "steeper_transfer_apron", False)
         self.funnel_apron = getattr(task.cfg, "gravity_funnel_apron", False)
+        self.side_cheek_apron = getattr(task.cfg, "side_cheek_apron", False)
         self._initial_step = int(task.episode_length_buf[0].item())
         self._last_step = self._initial_step - 1
         self._last_stage: str | None = None
@@ -125,7 +134,7 @@ class ScoopMetrics:
         self._initial_position = (initial_world - task.scene.env_origins[0]).clone()
         self._initial_source = (
             _source_footprint(self._initial_position, self._half_extent, transfer=self.transfer_apron,
-                funnel=self.funnel_apron)
+                funnel=self.funnel_apron, side_cheeks=self.side_cheek_apron)
             & ~task._credited_delivery[0]
             & ~task._in_hopper[0]
         )
@@ -227,7 +236,8 @@ class ScoopMetrics:
         ).abs().sum(dim=-1)
         floor_gap = position[:, 2] - vertical_half_extent - _source_surface_z(
             position, raised_pickup_apron=self.raised_pickup_apron,
-            transfer=self.transfer_apron, steeper=self.steeper_apron, funnel=self.funnel_apron)
+            transfer=self.transfer_apron, steeper=self.steeper_apron,
+            funnel=self.funnel_apron, side_cheeks=self.side_cheek_apron)
         lift_like = (
             nominal
             & self._plausibly_above_bucket_floor(local, bucket_quat, particle_quats)
@@ -277,7 +287,7 @@ class ScoopMetrics:
         self._ever_lifted |= lift_like
         self._final_scattered = (
             valid_source & ~_source_footprint(position, SCATTER_MARGIN_M, transfer=self.transfer_apron,
-                funnel=self.funnel_apron) & ~lift_like
+                funnel=self.funnel_apron, side_cheeks=self.side_cheek_apron) & ~lift_like
         )
         self._ever_scattered |= self._final_scattered
         counts = torch.stack(
@@ -298,7 +308,8 @@ class ScoopMetrics:
                 "lip_xyz_m": [round(value, 4) for value in lip.tolist()],
                 "lip_clearance_m": round(float((lip[2] - _source_surface_z(
                     lip, raised_pickup_apron=self.raised_pickup_apron, transfer=self.transfer_apron,
-                    steeper=self.steeper_apron, funnel=self.funnel_apron)).item()), 4),
+                    steeper=self.steeper_apron, funnel=self.funnel_apron,
+                    side_cheeks=self.side_cheek_apron)).item()), 4),
                 "nominal": counts[0],
                 "deep": counts[1],
                 "qualified_lift": counts[2],

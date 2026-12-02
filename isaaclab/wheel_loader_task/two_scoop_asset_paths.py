@@ -36,11 +36,12 @@ GRANULE_COLLISION_HALF_EXTENT_M = 0.115
 GRANULE_COLLISION_CHAMFER_M = 0.032
 
 TWO_SCOOP_ASSET_SCHEMA = (
-    "two-scoop-v6-usd-v1"
+    "two-scoop-v6-usd-v2"
     "|thin-wedge-0.018m"
     "|no-toe-rib"
     "|no-inner-lip"
     "|chamfered-granule-0.23m-bevel-0.032m"
+    "|industrial-pbr-visual-v2"
 )
 
 

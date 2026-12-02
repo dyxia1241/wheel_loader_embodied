@@ -408,6 +408,7 @@ class TestStep2FrozenContractAndConfig(unittest.TestCase):
             episode_length_s=EPISODE_LENGTH_S,
             transfer_apron_v1=True,
             steeper_transfer_apron=True,
+            side_cheek_apron=True,
             raised_pickup_apron=False,
             gravity_funnel_apron=False,
             cycle_minimum_success_cubes=(6, 4),
@@ -424,6 +425,7 @@ class TestStep2FrozenContractAndConfig(unittest.TestCase):
             ("target_cycles", 3),
             ("particle_count", 240),
             ("episode_length_s", 450.0),
+            ("side_cheek_apron", False),
             ("gravity_funnel_apron", True),
             ("cycle_minimum_delivered_cubes", (4, 2)),
             ("frozen_scene_profile", "mutated_scene"),
@@ -433,6 +435,39 @@ class TestStep2FrozenContractAndConfig(unittest.TestCase):
             setattr(drifted, field_name, bad_val)
             with self.assertRaises(ValueError, msg=f"Expected rejection for {field_name}"):
                 validate_frozen_two_scoop_cfg(drifted)
+
+    def test_side_cheek_apron_geometry_clears_bucket_and_drains_wings(self) -> None:
+        from wheel_loader_task import transfer_apron_layout as tal
+
+        # Bucket half-width (1.40 m) sits cleanly inside the 3.10 m flat center lane.
+        self.assertGreaterEqual(
+            0.5 * tal.CHEEK_CHANNEL_WIDTH_M - 0.5 * BUCKET_WIDTH_M, 0.14
+        )
+        # Center corridor keeps exact 4 / 14 / 24 deg longitudinal height.
+        for x in (6.5, 7.5, 8.2, 9.8):
+            flat_z = tal.support_height(x, 0.0, steeper=True, side_cheeks=False)
+            cheek_center_z = tal.support_height(x, 0.0, steeper=True, side_cheeks=True)
+            cheek_edge_z = tal.support_height(x, 1.45, steeper=True, side_cheeks=True)
+            cheek_wing_z = tal.support_height(x, 1.95, steeper=True, side_cheeks=True)
+            self.assertAlmostEqual(flat_z, cheek_center_z, places=6)
+            self.assertAlmostEqual(flat_z, cheek_edge_z, places=6)
+            expected_rise = math.tan(math.radians(tal.CHEEK_SIDE_PITCH_DEG)) * (
+                1.95 - 0.5 * tal.CHEEK_CHANNEL_WIDTH_M
+            )
+            self.assertAlmostEqual(cheek_wing_z - flat_z, expected_rise, places=6)
+
+        # Every side-cheek slab has unit quaternion and non-zero dimensions.
+        for sign in (1, -1):
+            for seg in tal.cheek_segments():
+                geom = tal.cheek_side_geometry(sign, *seg)
+                self.assertTrue(all(dim > 0.05 for dim in geom["size"]))
+                q_norm = sum(v * v for v in geom["rotation_xyzw"])
+                self.assertAlmostEqual(q_norm, 1.0, places=6)
+
+        # All 160 initial granules stay comfortably inside the flat center channel.
+        pts = tal.particle_positions(steeper=True, side_cheeks=True)
+        self.assertEqual(len(pts), PARTICLE_COUNT)
+        self.assertLess(max(abs(p[1]) for p in pts), 0.5 * tal.CHEEK_CHANNEL_WIDTH_M - 0.30)
 
 
 class TestStep2HierarchicalPlannerFSM(unittest.TestCase):
