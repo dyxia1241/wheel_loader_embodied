@@ -1,0 +1,143 @@
+{
+  "runs": [
+    {
+      "seed": 43,
+      "max_cycles_cap": 10,
+      "completed_trips": 2,
+      "final_stage": "failed",
+      "stop_reason": "scoop_skill_failed:withdrawal_not_ready_before_existing_scoop_budget",
+      "elapsed_s": 266.533,
+      "total_unique_delivered": 49,
+      "safety_flags": {
+        "wheel_material_contact_violation": false,
+        "hopper_safety_violation": false,
+        "out_of_bounds": false
+      },
+      "final_pile_distribution": {
+        "active_total": 111,
+        "on_apron": 107,
+        "center_lane": 42,
+        "side_wings": 65,
+        "in_hopper": 49
+      },
+      "trips": [
+        {
+          "trip": 1,
+          "scoop_attempts": 1,
+          "loaded": 25,
+          "same_id_delivered": 24,
+          "new_delivered": 34,
+          "residual": 0,
+          "lost_earlier": 0,
+          "trip_seconds": 48.533
+        },
+        {
+          "trip": 2,
+          "scoop_attempts": 1,
+          "loaded": 10,
+          "same_id_delivered": 10,
+          "new_delivered": 15,
+          "residual": 0,
+          "lost_earlier": 0,
+          "trip_seconds": 47.967
+        }
+      ]
+    },
+    {
+      "seed": 45,
+      "max_cycles_cap": 10,
+      "completed_trips": 4,
+      "final_stage": "failed",
+      "stop_reason": "scoop_skill_failed:withdrawal_not_ready_before_existing_scoop_budget",
+      "elapsed_s": 456.133,
+      "total_unique_delivered": 69,
+      "safety_flags": {
+        "wheel_material_contact_violation": false,
+        "hopper_safety_violation": false,
+        "out_of_bounds": false
+      },
+      "final_pile_distribution": {
+        "active_total": 91,
+        "on_apron": 78,
+        "center_lane": 28,
+        "side_wings": 50,
+        "in_hopper": 69
+      },
+      "trips": [
+        {
+          "trip": 1,
+          "scoop_attempts": 1,
+          "loaded": 22,
+          "same_id_delivered": 19,
+          "new_delivered": 29,
+          "residual": 0,
+          "lost_earlier": 0,
+          "trip_seconds": 51.267
+        },
+        {
+          "trip": 2,
+          "scoop_attempts": 1,
+          "loaded": 12,
+          "same_id_delivered": 11,
+          "new_delivered": 13,
+          "residual": 0,
+          "lost_earlier": 0,
+          "trip_seconds": 48.867
+        },
+        {
+          "trip": 3,
+          "scoop_attempts": 1,
+          "loaded": 4,
+          "same_id_delivered": 4,
+          "new_delivered": 4,
+          "residual": 0,
+          "lost_earlier": 0,
+          "trip_seconds": 54.033
+        },
+        {
+          "trip": 4,
+          "scoop_attempts": 1,
+          "loaded": 17,
+          "same_id_delivered": 14,
+          "new_delivered": 23,
+          "residual": 0,
+          "lost_earlier": 0,
+          "trip_seconds": 52.233
+        }
+      ]
+    },
+    {
+      "seed": 46,
+      "max_cycles_cap": 10,
+      "completed_trips": 1,
+      "final_stage": "failed",
+      "stop_reason": "scoop_skill_failed:withdrawal_not_ready_before_existing_scoop_budget",
+      "elapsed_s": 177.333,
+      "total_unique_delivered": 42,
+      "safety_flags": {
+        "wheel_material_contact_violation": false,
+        "hopper_safety_violation": false,
+        "out_of_bounds": false
+      },
+      "final_pile_distribution": {
+        "active_total": 118,
+        "on_apron": 110,
+        "center_lane": 57,
+        "side_wings": 53,
+        "in_hopper": 42
+      },
+      "trips": [
+        {
+          "trip": 1,
+          "scoop_attempts": 1,
+          "loaded": 9,
+          "same_id_delivered": 6,
+          "new_delivered": 42,
+          "residual": 0,
+          "lost_earlier": 0,
+          "trip_seconds": 48.1
+        }
+      ]
+    }
+  ]
+}

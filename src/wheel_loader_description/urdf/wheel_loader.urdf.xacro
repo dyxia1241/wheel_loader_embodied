@@ -86,6 +86,7 @@
   <xacro:arg name="bucket_toe_lip_height" default="0.0"/>
   <xacro:arg name="bucket_toe_lip_collision_height" default="0.0"/>
   <xacro:arg name="bucket_tilt_upper" default="0.785398"/>
+  <xacro:arg name="bucket_cutting_edge_mesh" default=""/>
 
   <!-- 四个轮子：后轮连 rear_chassis_link，前轮连 front_chassis_link -->
   <xacro:four_wheels front_parent="front_chassis_link" rear_parent="rear_chassis_link"/>
@@ -102,7 +103,8 @@
                          bucket_cutting_edge_thickness="$(arg bucket_cutting_edge_thickness)"
                          bucket_toe_lip_height="$(arg bucket_toe_lip_height)"
                          bucket_toe_lip_collision_height="$(arg bucket_toe_lip_collision_height)"
-                         bucket_tilt_upper="$(arg bucket_tilt_upper)"/>
+                         bucket_tilt_upper="$(arg bucket_tilt_upper)"
+                         bucket_cutting_edge_mesh="$(arg bucket_cutting_edge_mesh)"/>
 
   <!-- 传感器 -->
   <xacro:wheel_loader_sensors front_parent="front_chassis_link" rear_parent="rear_chassis_link"/>

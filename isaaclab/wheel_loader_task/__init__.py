@@ -14,6 +14,14 @@ HOPPER_VISION_TASK_ID = "Isaac-WheelLoader-Gravity-Feed-Hopper-RGB-Direct-v0"
 GRANULAR_MULTICYCLE_TASK_ID = "Isaac-WheelLoader-Granular-MultiCycle-Direct-v0"
 WHOLE_PILE_TRANSFER_TASK_ID = "Isaac-WheelLoader-WholePileTransfer-Direct-v0"
 WHOLE_PILE_VISION_TASK_ID = "Isaac-WheelLoader-WholePileTransfer-RGB-Direct-v0"
+TWO_SCOOP_TRANSFER_TASK_ID = "Isaac-WheelLoader-TwoScoopTransfer-Direct-v0"
+
+gym.register(
+    id=TWO_SCOOP_TRANSFER_TASK_ID,
+    entry_point=f"{__name__}.two_scoop_transfer_env:TwoScoopTransferEnv",
+    disable_env_checker=True,
+    kwargs={"env_cfg_entry_point": f"{__name__}.two_scoop_transfer_env_cfg:TwoScoopTransferEnvCfg"},
+)
 
 gym.register(
     id=WHOLE_PILE_VISION_TASK_ID,
@@ -160,6 +168,7 @@ from .wheel_loader_scoop_env import WheelLoaderScoopEnv  # noqa: E402, F401
 from .wheel_loader_scoop_env_cfg import WheelLoaderScoopEnvCfg  # noqa: E402, F401
 
 __all__ = [
+    "TWO_SCOOP_TRANSFER_TASK_ID",
     "WHOLE_PILE_VISION_TASK_ID",
     "GRANULAR_MULTICYCLE_TASK_ID",
     "GRAVITY_FEED_DUMP_TASK_ID",

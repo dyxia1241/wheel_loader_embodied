@@ -14,7 +14,7 @@
 
   <!-- 大臂与铲斗 -->
   <xacro:macro name="boom_and_bucket"
-               params="parent bucket_width:=1.8 bucket_lip_height:=0.24 bucket_lip_collision_height:=0.24 bucket_floor_extension:=0.0 bucket_cutting_edge_length:=0.0 bucket_cutting_edge_pitch:=-0.35 bucket_cutting_edge_z:=-0.37 bucket_cutting_edge_thickness:=0.03 bucket_toe_lip_height:=0.0 bucket_toe_lip_collision_height:=0.0 bucket_tilt_upper:=0.785398">
+               params="parent bucket_width:=1.8 bucket_lip_height:=0.24 bucket_lip_collision_height:=0.24 bucket_floor_extension:=0.0 bucket_cutting_edge_length:=0.0 bucket_cutting_edge_pitch:=-0.35 bucket_cutting_edge_z:=-0.37 bucket_cutting_edge_thickness:=0.03 bucket_toe_lip_height:=0.0 bucket_toe_lip_collision_height:=0.0 bucket_tilt_upper:=0.785398 bucket_cutting_edge_mesh:=''">
 
     <!-- 大臂连杆 -->
     <link name="boom_link">
@@ -164,15 +164,27 @@
         <geometry><box size="0.72 ${bucket_width-0.18} 0.08"/></geometry>
         <material name="bucket_steel"/>
       </visual>
-      <visual>
-        <!-- 低矮切削刃/前唇：抑制球状物在收斗阶段直接滚出。 -->
-        <origin xyz="${bucket_length - 0.05} 0 ${-0.42 + bucket_lip_height/2}" rpy="0 0 0"/>
-        <geometry>
-          <box size="0.10 ${bucket_width} ${bucket_lip_height}"/>
-        </geometry>
-        <material name="wear_steel"/>
-      </visual>
-      <xacro:if value="${bucket_cutting_edge_length > 0}">
+      <xacro:if value="${bucket_lip_height > 0}">
+        <visual>
+          <!-- 低矮切削刃/前唇：抑制球状物在收斗阶段直接滚出。 -->
+          <origin xyz="${bucket_length - 0.05} 0 ${-0.42 + bucket_lip_height/2}" rpy="0 0 0"/>
+          <geometry>
+            <box size="0.10 ${bucket_width} ${bucket_lip_height}"/>
+          </geometry>
+          <material name="wear_steel"/>
+        </visual>
+      </xacro:if>
+      <xacro:if value="${bucket_cutting_edge_mesh != ''}">
+        <visual>
+          <!-- 薄楔形平底切削刃：后端无缝衔接铲斗底板，尖端收薄且无前挡筋。 -->
+          <origin xyz="0 0 0" rpy="0 0 0"/>
+          <geometry>
+            <mesh filename="${bucket_cutting_edge_mesh}"/>
+          </geometry>
+          <material name="wear_steel"/>
+        </visual>
+      </xacro:if>
+      <xacro:if value="${bucket_cutting_edge_mesh == '' and bucket_cutting_edge_length > 0}">
         <visual>
           <!-- Mobile scoop 的薄切入板：初始开斗姿态下接近水平。 -->
           <origin xyz="${bucket_length + bucket_cutting_edge_length/2 - 0.04} 0 ${bucket_cutting_edge_z}"
@@ -201,7 +213,15 @@
           <box size="${bucket_length + bucket_floor_extension} ${bucket_width} 0.12"/>
         </geometry>
       </collision>
-      <xacro:if value="${bucket_cutting_edge_length > 0}">
+      <xacro:if value="${bucket_cutting_edge_mesh != ''}">
+        <collision>
+          <origin xyz="0 0 0" rpy="0 0 0"/>
+          <geometry>
+            <mesh filename="${bucket_cutting_edge_mesh}"/>
+          </geometry>
+        </collision>
+      </xacro:if>
+      <xacro:if value="${bucket_cutting_edge_mesh == '' and bucket_cutting_edge_length > 0}">
         <collision>
           <origin xyz="${bucket_length + bucket_cutting_edge_length/2 - 0.04} 0 ${bucket_cutting_edge_z}"
                   rpy="0 ${bucket_cutting_edge_pitch} 0"/>

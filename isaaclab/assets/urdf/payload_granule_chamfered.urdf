@@ -1,0 +1,27 @@
+<?xml version="1.0"?>
+<robot name="payload_granule_chamfered">
+  <material name="dry_earth">
+    <color rgba="0.62 0.44 0.28 1.0"/>
+  </material>
+  <link name="payload_granule">
+    <inertial>
+      <origin xyz="0 0 0" rpy="0 0 0"/>
+      <mass value="3.5000"/>
+      <inertia ixx="0.0276622" iyy="0.0276622" izz="0.0276622"
+               ixy="0.0" ixz="0.0" iyz="0.0"/>
+    </inertial>
+    <visual>
+      <origin xyz="0 0 0" rpy="0 0 0"/>
+      <geometry>
+        <mesh filename="../meshes/two_scoop_v6/chamfered_granule_visual.obj"/>
+      </geometry>
+      <material name="dry_earth"/>
+    </visual>
+    <collision>
+      <origin xyz="0 0 0" rpy="0 0 0"/>
+      <geometry>
+        <mesh filename="../meshes/two_scoop_v6/chamfered_granule_collision.obj"/>
+      </geometry>
+    </collision>
+  </link>
+</robot>

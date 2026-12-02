@@ -249,6 +249,19 @@ class LipScoopController:
         )
         if predicted_height_change < height_error and bucket_height_gain < -0.7:
             bucket_target += (height_error - predicted_height_change) / bucket_height_gain
+        elif (
+            self.stage == "insert"
+            and self.follow_apron_grade
+            and reference_clearance is None
+            and boom_target <= self.task.cfg.boom_target_range[0] + 1.0e-4
+            and predicted_height_change > height_error
+            and bucket_height_gain < -0.7
+            and self.floor_clearance_m >= 0.022
+        ):
+            # When boom hits its lower limit on the steeper apron knee, keep
+            # the cutting lip on the ramp instead of curling 20+ cm into
+            # mid-air over a thin remaining layer while floor clearance holds.
+            bucket_target += (height_error - predicted_height_change) / bucket_height_gain
         return boom_target, _clamp(bucket_target, *self.task.cfg.bucket_target_range)
 
     def action(self, step: int) -> torch.Tensor:
@@ -304,7 +317,12 @@ class LipScoopController:
                 # The cleared entry site can be farther from the pile than
                 # historical after-two-trip fixtures. Bound that extra travel
                 # from actual geometry instead of timing out mid-insertion.
-                distance = max(0.0, (self.profile.final_lip_x_m if self.supervised_full_cut else 8.10) - self.lip_x)
+                budget_target_x = (
+                    self.maximum_cut_x_m
+                    if (self.geometry_limited_forward and self.adaptive_loading)
+                    else (self.profile.final_lip_x_m if self.supervised_full_cut else 8.10)
+                )
+                distance = max(0.0, budget_target_x - self.lip_x)
                 nominal_speed = max(.1, self.profile.insert_wheel_rad_s * task.cfg.wheel_radius_m)
                 self.insert_time_budget_s = min(18.0 if self.geometry_limited_forward else 10.0 if self.supervised_full_cut else 6.2,
                     max(self.insert_time_budget_s, 1.30 * distance / nominal_speed))
@@ -336,8 +354,14 @@ class LipScoopController:
         else:
             self._inboard_hold_steps = 0
         loaded_inboard = self._inboard_hold_steps >= max(1, round(.15 / task.step_dt))
+        active_contained = int(
+            (task._contained[0] & ~task._credited_delivery[0] & ~task._in_hopper[0]).sum().item()
+        )
+        loaded_enough = loaded_inboard or (active_contained >= self.minimum_inboard_particles)
         cut_endpoint = self.profile.final_lip_x_m
-        if self.adaptive_loading and not loaded_inboard and not self.supervised_full_cut:
+        if self.adaptive_loading and not loaded_enough and (
+            not self.supervised_full_cut or self.geometry_limited_forward
+        ):
             cut_endpoint = self.maximum_cut_x_m
             self.extended_cut |= self.stage == "insert" and self.lip_x >= self.profile.final_lip_x_m
 

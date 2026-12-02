@@ -1,0 +1,413 @@
+{
+  "seed": 42,
+  "task_id": "Isaac-WheelLoader-TwoScoopTransfer-Direct-v0",
+  "contract": {
+    "schema": "wheel_loader_two_scoop_transfer_contract_v1",
+    "task_id": "Isaac-WheelLoader-TwoScoopTransfer-Direct-v0",
+    "scene_profile": "transfer_apron_steeper_v1",
+    "asset_profile": "two_scoop_v6",
+    "particle_count": 160,
+    "target_cycles": 2,
+    "episode_length_s": 300.0,
+    "local_scoop_budget_s": 28.0,
+    "max_scoop_attempts_per_trip": 2,
+    "apron_pitches_deg": [
+      4.0,
+      14.0,
+      24.0
+    ],
+    "apron_working_width_m": 3.8,
+    "apron_mouth_width_m": 4.3,
+    "trips": [
+      {
+        "trip": 1,
+        "min_loaded": 6,
+        "min_delivered_same_id": 5,
+        "max_residual": 4
+      },
+      {
+        "trip": 2,
+        "min_loaded": 4,
+        "min_delivered_same_id": 2,
+        "max_residual": 2
+      }
+    ],
+    "safety": {
+      "max_wheel_material_contact_violations": 0,
+      "max_hopper_safety_violations": 0,
+      "max_out_of_bounds_particles": 0,
+      "max_lost_earlier_deposits": 0
+    },
+    "eval_seeds": [
+      42,
+      43,
+      44,
+      45,
+      46
+    ]
+  },
+  "asset_audit": {
+    "passed": true,
+    "has_thin_cutting_wedge": true,
+    "legacy_obstructor_colliders": [],
+    "cutting_lip_calibration_error_m": 9.285289279130609e-08,
+    "granule_collider_name": "chamfered_collision",
+    "granule_vertex_count": 24,
+    "granule_extent_xyz_m": [
+      0.23000000417232513,
+      0.23000000417232513,
+      0.23000000417232513
+    ]
+  },
+  "planner": {
+    "schema": "wheel_loader_hierarchical_two_scoop_run_v1",
+    "stage": "complete",
+    "failure_reason": null,
+    "scoop_skill": "expert_greedy_scoop_low_apron",
+    "total_steps": 6001,
+    "elapsed_s": 200.033,
+    "safety_flags": {
+      "wheel_material_contact_violation": false,
+      "hopper_safety_violation": false,
+      "out_of_bounds": false
+    },
+    "trip_records": [
+      {
+        "trip": 1,
+        "loaded_particle_ids": [
+          1,
+          2,
+          3,
+          4,
+          8,
+          9,
+          10,
+          11,
+          12,
+          14,
+          21,
+          25,
+          33,
+          48,
+          50,
+          51,
+          52,
+          53,
+          54,
+          55,
+          56,
+          57,
+          58,
+          59,
+          61,
+          62,
+          63,
+          65,
+          67,
+          69,
+          70,
+          73,
+          74,
+          75,
+          76,
+          77,
+          78,
+          81,
+          90,
+          148
+        ],
+        "new_delivered_ids": [
+          0,
+          1,
+          2,
+          3,
+          4,
+          5,
+          6,
+          8,
+          9,
+          10,
+          11,
+          12,
+          13,
+          17,
+          18,
+          19,
+          20,
+          21,
+          25,
+          28,
+          29,
+          33,
+          48,
+          49,
+          50,
+          51,
+          52,
+          53,
+          54,
+          56,
+          57,
+          58,
+          59,
+          60,
+          61,
+          62,
+          65,
+          67,
+          68,
+          70,
+          73,
+          74,
+          75,
+          81,
+          82,
+          85,
+          90,
+          91,
+          148
+        ],
+        "same_id_delivered_ids": [
+          1,
+          2,
+          3,
+          4,
+          8,
+          9,
+          10,
+          11,
+          12,
+          21,
+          25,
+          33,
+          48,
+          50,
+          51,
+          52,
+          53,
+          54,
+          56,
+          57,
+          58,
+          59,
+          61,
+          62,
+          65,
+          67,
+          70,
+          73,
+          74,
+          75,
+          81,
+          90,
+          148
+        ],
+        "lost_earlier_ids": [],
+        "residual_count": 1,
+        "scoop_attempts": 1,
+        "redump_attempts": 0,
+        "skill_name": "expert_greedy_scoop_low_apron",
+        "trip_steps": 1460,
+        "trip_seconds": 48.667
+      },
+      {
+        "trip": 2,
+        "loaded_particle_ids": [
+          27,
+          45,
+          93,
+          101,
+          108,
+          109
+        ],
+        "new_delivered_ids": [
+          27,
+          36,
+          45,
+          66,
+          84,
+          93,
+          101,
+          102,
+          108,
+          109
+        ],
+        "same_id_delivered_ids": [
+          27,
+          45,
+          93,
+          101,
+          108,
+          109
+        ],
+        "lost_earlier_ids": [],
+        "residual_count": 0,
+        "scoop_attempts": 2,
+        "redump_attempts": 0,
+        "skill_name": "expert_greedy_scoop_low_apron",
+        "trip_steps": 3091,
+        "trip_seconds": 103.033
+      }
+    ],
+    "stage_history": [
+      {
+        "from": "settle_initial_pile",
+        "to": "prepare_source_entry",
+        "trip": 1,
+        "step": 75,
+        "elapsed_s": 2.5,
+        "stage_steps": 75,
+        "note": "initial_pile_settled"
+      },
+      {
+        "from": "prepare_source_entry",
+        "to": "execute_scoop_skill",
+        "trip": 1,
+        "step": 358,
+        "elapsed_s": 11.933,
+        "stage_steps": 283,
+        "note": "attempt=1"
+      },
+      {
+        "from": "execute_scoop_skill",
+        "to": "reverse_clear",
+        "trip": 1,
+        "step": 961,
+        "elapsed_s": 32.033,
+        "stage_steps": 603,
+        "note": "skill=expert_greedy_scoop_low_apron,loaded=40"
+      },
+      {
+        "from": "reverse_clear",
+        "to": "transit_to_receiver",
+        "trip": 1,
+        "step": 1196,
+        "elapsed_s": 39.867,
+        "stage_steps": 235,
+        "note": "cleared"
+      },
+      {
+        "from": "transit_to_receiver",
+        "to": "dump_and_verify",
+        "trip": 1,
+        "step": 1598,
+        "elapsed_s": 53.267,
+        "stage_steps": 402,
+        "note": "clearance=1.12m"
+      },
+      {
+        "from": "dump_and_verify",
+        "to": "return_to_source",
+        "trip": 2,
+        "step": 1818,
+        "elapsed_s": 60.6,
+        "stage_steps": 220,
+        "note": "prepare_trip_2"
+      },
+      {
+        "from": "return_to_source",
+        "to": "prepare_source_entry",
+        "trip": 2,
+        "step": 2663,
+        "elapsed_s": 88.767,
+        "stage_steps": 845,
+        "note": "fixed_return_verified"
+      },
+      {
+        "from": "prepare_source_entry",
+        "to": "execute_scoop_skill",
+        "trip": 2,
+        "step": 2910,
+        "elapsed_s": 97.0,
+        "stage_steps": 247,
+        "note": "attempt=1"
+      },
+      {
+        "from": "execute_scoop_skill",
+        "to": "prepare_source_entry",
+        "trip": 2,
+        "step": 3750,
+        "elapsed_s": 125.0,
+        "stage_steps": 840,
+        "note": "retry_after:withdrawal_not_ready_before_existing_scoop_budget"
+      },
+      {
+        "from": "prepare_source_entry",
+        "to": "execute_scoop_skill",
+        "trip": 2,
+        "step": 4465,
+        "elapsed_s": 148.833,
+        "stage_steps": 715,
+        "note": "attempt=2"
+      },
+      {
+        "from": "execute_scoop_skill",
+        "to": "reverse_clear",
+        "trip": 2,
+        "step": 5074,
+        "elapsed_s": 169.133,
+        "stage_steps": 609,
+        "note": "skill=expert_greedy_scoop_low_apron,loaded=6"
+      },
+      {
+        "from": "reverse_clear",
+        "to": "transit_to_receiver",
+        "trip": 2,
+        "step": 5320,
+        "elapsed_s": 177.333,
+        "stage_steps": 246,
+        "note": "cleared"
+      },
+      {
+        "from": "transit_to_receiver",
+        "to": "dump_and_verify",
+        "trip": 2,
+        "step": 5757,
+        "elapsed_s": 191.9,
+        "stage_steps": 437,
+        "note": "clearance=0.58m"
+      },
+      {
+        "from": "dump_and_verify",
+        "to": "complete",
+        "trip": 2,
+        "step": 6001,
+        "elapsed_s": 200.033,
+        "stage_steps": 244,
+        "note": "all_trips_verified"
+      }
+    ],
+    "evaluation": {
+      "schema": "wheel_loader_two_scoop_evaluation_v1",
+      "contract_sha256": "85e5c384c75d71fe277e3644704eb05607ec7e878cee12ea01c13ef230deecf0",
+      "passed": true,
+      "elapsed_s": 200.03333333333333,
+      "completed_trips": 2,
+      "total_unique_delivered": 59,
+      "trip_verdicts": [
+        {
+          "trip": 1,
+          "passed": true,
+          "loaded_count": 40,
+          "same_id_delivered_count": 33,
+          "new_delivered_count": 49,
+          "residual_count": 1,
+          "lost_earlier_count": 0,
+          "reasons": []
+        },
+        {
+          "trip": 2,
+          "passed": true,
+          "loaded_count": 6,
+          "same_id_delivered_count": 6,
+          "new_delivered_count": 10,
+          "residual_count": 0,
+          "lost_earlier_count": 0,
+          "reasons": []
+        }
+      ],
+      "reasons": []
+    },
+    "passed": true
+  }
+}
