@@ -715,6 +715,31 @@ class TestStep2HierarchicalPlannerFSM(unittest.TestCase):
         planner.step()
         self.assertEqual(planner.stage, PlannerStage.DUMP_AND_VERIFY)
 
+    def test_two_scoop_reset_clears_stale_extras(self) -> None:
+        """Stale task_metrics from a failed episode must not survive _reset_idx."""
+        from unittest.mock import patch
+
+        from wheel_loader_task.two_scoop_transfer_env import TwoScoopTransferEnv
+        from wheel_loader_task.wheel_loader_granular_multicycle_env import (
+            WheelLoaderGranularMultiCycleEnv,
+        )
+
+        dummy = TwoScoopTransferEnv.__new__(TwoScoopTransferEnv)
+        dummy._stable_delivery_steps = torch.tensor([[12, 5]], dtype=torch.long)
+        dummy.extras = {
+            "task_metrics": {"wheel_material_contact_violation": torch.tensor([True])},
+            "two_scoop": {"stable_delivered_mask": torch.tensor([[True, False]])},
+            "whole_pile": {"completed": torch.tensor([False])},
+            "keep_me": 1,
+        }
+        with patch.object(WheelLoaderGranularMultiCycleEnv, "_reset_idx", return_value=None):
+            dummy._reset_idx(torch.tensor([0]))
+
+        self.assertEqual(dummy._stable_delivery_steps.tolist(), [[0, 0]])
+        for key in ("task_metrics", "two_scoop", "whole_pile"):
+            self.assertNotIn(key, dummy.extras)
+        self.assertEqual(dummy.extras["keep_me"], 1)
+
 
 if __name__ == "__main__":
     unittest.main()

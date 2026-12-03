@@ -31,6 +31,10 @@ class TwoScoopTransferEnv(WheelLoaderGranularMultiCycleEnv):
         super()._reset_idx(env_ids)
         if hasattr(self, "_stable_delivery_steps"):
             self._stable_delivery_steps[slice(None) if env_ids is None else env_ids] = 0
+        # Clear stale per-step extras so a previous episode's safety flag never leaks
+        # into tick 0 of a newly reset episode before the first _get_dones() runs.
+        for key in ("task_metrics", "two_scoop", "whole_pile"):
+            self.extras.pop(key, None)
 
     def _update_episode_success(self) -> None:
         self._stable_delivery_steps[:] = torch.where(
