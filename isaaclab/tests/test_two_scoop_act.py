@@ -17,15 +17,20 @@ if str(ISAACLAB_DIR) not in sys.path:
 
 from two_scoop_act import (
     ACTION_DIM,
+    EntryLocalOdometryTracker,
     IMAGE_HEIGHT,
     IMAGE_KEY,
     IMAGE_WIDTH,
     STATE_DIM,
+    STATE_LAYOUT_V2,
     TwoScoopLocalDataset,
+    V2_STATE_NORM_CLIP,
+    V2_STATE_STD_FLOOR,
     actor_inputs,
     build_parent_seed_splits,
     compute_train_only_normalization,
     denormalize_actions,
+    manifest_state_layout,
     normalize_actions,
     validate_manifest,
 )
@@ -159,6 +164,61 @@ class TwoScoopActTests(unittest.TestCase):
             raw_actions = torch.tensor([[0.5, -0.2, 0.3, -0.4]], dtype=torch.float32)
             roundtrip = denormalize_actions(normalize_actions(raw_actions, stats), stats)
             self.assertTrue(torch.allclose(roundtrip, raw_actions, atol=1e-5))
+
+    def test_entry_local_odometry_drops_prev_action_and_tracks_peak_dx(self) -> None:
+        odom = EntryLocalOdometryTracker()
+        # Start at (1.0, 2.0) facing +Y (0, 1)
+        raw0 = np.arange(STATE_DIM, dtype=np.float32)
+        raw0[6], raw0[7] = 0.0, 1.0
+        raw0[19:23] = np.array([9.0, 8.0, 7.0, 6.0], dtype=np.float32)
+        odom.reset((1.0, 2.0), (0.0, 1.0))
+
+        # Move +3.0 m forward along +Y and +0.5 m left (-X), rotate +30 deg CCW
+        raw1 = raw0.copy()
+        raw1[6], raw1[7] = -0.5, float(np.sqrt(3.0) / 2.0)
+        v2_push = odom.build_v2_state(raw1, (0.5, 5.0))
+        self.assertTrue(np.allclose(v2_push[:19], raw1[:19]))
+        self.assertAlmostEqual(float(v2_push[19]), 3.0 / 4.0, places=5)
+        self.assertAlmostEqual(float(v2_push[20]), 0.5, places=5)
+        self.assertAlmostEqual(float(v2_push[21]), 0.5, places=5)
+        self.assertAlmostEqual(float(v2_push[22]), 3.0 / 4.0, places=5)
+
+        # Reverse back to +1.8 m forward: max_dx must stay latched at 3.0 m
+        v2_rev = odom.build_v2_state(raw1, (0.5, 3.8))
+        self.assertAlmostEqual(float(v2_rev[19]), 1.8 / 4.0, places=5)
+        self.assertAlmostEqual(float(v2_rev[22]), 3.0 / 4.0, places=5)
+
+    def test_v2_std_floor_and_clip_prevent_zero_variance_explosion(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            tmp_path = Path(tmp)
+            manifest = _make_synthetic_dataset(tmp_path, [100, 101, 102, 103, 104, 105, 106, 107], frames_per_ep=12)
+            manifest["schema"] = "wheel_loader_two_scoop_local_demos_v2"
+            manifest["state_layout"] = STATE_LAYOUT_V2
+            validate_manifest(manifest)
+            self.assertEqual(manifest_state_layout(manifest), STATE_LAYOUT_V2)
+
+            # Force dim 8 to be strictly constant zero across all episodes
+            for ep in manifest["episodes"]:
+                p = tmp_path / ep["file"]
+                z = np.load(p, allow_pickle=True)
+                st = z["state"].copy()
+                st[:, 8] = 0.0
+                np.savez(p, state=st, action=z["action"], rgb_jpeg=z["rgb_jpeg"])
+
+            splits = build_parent_seed_splits(manifest)
+            stats_v2 = compute_train_only_normalization(
+                tmp_path,
+                manifest,
+                splits["episodes"]["train"],
+                state_std_floor=V2_STATE_STD_FLOOR,
+                state_norm_clip=V2_STATE_NORM_CLIP,
+            )
+            probe = np.zeros((1, STATE_DIM), dtype=np.float32)
+            probe[0, 8] = 0.005  # tiny unseen PhysX ripple that exploded to +5000 in V1
+            rgb = np.zeros((1, IMAGE_HEIGHT, IMAGE_WIDTH, 3), dtype=np.uint8)
+            out = actor_inputs(probe, rgb, stats_v2, "rgb_and_robot_state")
+            self.assertAlmostEqual(float(out["observation.state"][0, 8]), 0.005 / V2_STATE_STD_FLOOR, places=4)
+            self.assertLessEqual(float(out["observation.state"].abs().max()), V2_STATE_NORM_CLIP)
 
 
 if __name__ == "__main__":

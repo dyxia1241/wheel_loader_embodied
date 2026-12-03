@@ -30,6 +30,12 @@ ISAACLAB_DIR = Path(__file__).resolve().parents[1]
 if str(ISAACLAB_DIR) not in sys.path:
     sys.path.insert(0, str(ISAACLAB_DIR))
 
+from two_scoop_act import (
+    EntryLocalOdometryTracker,
+    STATE_LAYOUTS,
+    STATE_LAYOUT_V1,
+    STATE_LAYOUT_V2,
+)
 from wheel_loader_task.scoop_skill_interface import (
     ScoopSkillContext,
     ScoopSkillPolicy,
@@ -58,13 +64,18 @@ class RecordingScoopSkillWrapper(ScoopSkillPolicy):
         inner: ScoopSkillPolicy,
         task,
         *,
+        state_layout: str = STATE_LAYOUT_V2,
         jpeg_quality: int = 92,
         preview_dir: Path | None = None,
     ) -> None:
+        if state_layout not in STATE_LAYOUTS:
+            raise ValueError(f"Unsupported state_layout: {state_layout!r}.")
         self.inner = inner
         self.task = task
+        self.state_layout = state_layout
         self.jpeg_quality = int(jpeg_quality)
         self.preview_dir = preview_dir
+        self._odom = EntryLocalOdometryTracker()
         self._latest_obs: dict[str, Any] | None = None
         self._context: ScoopSkillContext | None = None
         self._states: list[np.ndarray] = []
@@ -73,6 +84,10 @@ class RecordingScoopSkillWrapper(ScoopSkillPolicy):
         self._boom_rad: list[float] = []
         self._contained_counts: list[int] = []
         self.completed_windows: list[dict[str, Any]] = []
+
+    def _root_xy(self) -> tuple[float, float]:
+        pos = self.task.loader.data.root_pos_w.torch[0] - self.task.scene.env_origins[0]
+        return (float(pos[0]), float(pos[1]))
 
     def set_latest_obs(self, policy_obs: dict[str, Any]) -> None:
         self._latest_obs = policy_obs
@@ -91,6 +106,10 @@ class RecordingScoopSkillWrapper(ScoopSkillPolicy):
         if hasattr(self.task, "sync_policy_camera"):
             fresh_obs = self.task.sync_policy_camera()
             self._latest_obs = fresh_obs["policy"]
+        if self.state_layout == STATE_LAYOUT_V2:
+            obs0 = self._latest_obs if self._latest_obs is not None else self.task._get_observations()["policy"]
+            raw0 = obs0["state"][0].detach().cpu().numpy().astype(np.float32, copy=True)
+            self._odom.reset(self._root_xy(), (float(raw0[6]), float(raw0[7])))
         self.inner.reset(context)
 
     def step(self, step_index: int) -> tuple[Any | None, ScoopSkillResult | None]:
@@ -100,7 +119,11 @@ class RecordingScoopSkillWrapper(ScoopSkillPolicy):
         if obs is None:
             obs = self.task._get_observations()["policy"]
 
-        state_np = obs["state"][0].detach().cpu().numpy().astype(np.float32, copy=True)
+        raw_state = obs["state"][0].detach().cpu().numpy().astype(np.float32, copy=True)
+        if self.state_layout == STATE_LAYOUT_V2:
+            state_np = self._odom.build_v2_state(raw_state, self._root_xy())
+        else:
+            state_np = raw_state
         rgb_np = obs["rgb"][0].detach().cpu().numpy().astype(np.uint8, copy=True)
         boom = float(self.task.loader.data.joint_pos.torch[0, self.task.boom_joint_ids[0]])
         contained = int(
@@ -164,8 +187,24 @@ def parse_args() -> argparse.Namespace:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--seeds", type=int, nargs="+", required=True)
     parser.add_argument("--output-dir", type=Path, required=True)
-    parser.add_argument("--entry-jitter-m", type=float, default=0.18,
-                        help="Deterministic +/- cut target jitter in meters on odd seeds for visual diversity.")
+    parser.add_argument(
+        "--state-layout",
+        choices=STATE_LAYOUTS,
+        default=STATE_LAYOUT_V2,
+        help="State representation recorded for each local scoop frame.",
+    )
+    parser.add_argument(
+        "--target-verified-seeds",
+        type=int,
+        default=None,
+        help="Stop early once this many distinct parent seeds have full verified Trip 1 + Trip 2 demos.",
+    )
+    parser.add_argument(
+        "--entry-jitter-m",
+        type=float,
+        default=0.22,
+        help="Deterministic +/- cut target jitter in meters for entry-distance visual diversity.",
+    )
     parser.add_argument("--jpeg-quality", type=int, default=92)
     parser.add_argument("--preview-dir", type=Path, default=None,
                         help="Optional folder to save sample onboard RGB PNGs for visual inspection.")
@@ -260,16 +299,23 @@ def main() -> None:
         t_start_all = time.perf_counter()
 
         for idx_s, seed in enumerate(int(s) for s in args.seeds):
+            verified_seed_count = len({int(ep["seed"]) for ep in existing_records})
+            if args.target_verified_seeds is not None and verified_seed_count >= int(args.target_verified_seeds):
+                print(f"[stop] reached target_verified_seeds={args.target_verified_seeds}.", flush=True)
+                break
             if seed in done_seeds:
                 print(f"[skip] seed={seed} already processed.", flush=True)
                 continue
 
             t_seed = time.perf_counter()
             rng = np.random.default_rng(seed * 9973 + 17)
-            # Half the seeds use nominal entry (7.56m); half use bounded entry jitter
-            # so the visual policy experiences both exact nominal and perturbed faces.
-            if args.entry_jitter_m > 0.0 and (seed % 2 == 1):
-                jitter = float(rng.uniform(-args.entry_jitter_m, args.entry_jitter_m))
+            if args.entry_jitter_m > 0.0:
+                if args.state_layout == STATE_LAYOUT_V2:
+                    # Continuous entry-distance diversity on non-multiples of 4 so pure
+                    # odometry cannot memorize a single fixed stop distance without vision.
+                    jitter = 0.0 if (seed % 4 == 0) else float(rng.uniform(-args.entry_jitter_m, args.entry_jitter_m))
+                else:
+                    jitter = float(rng.uniform(-args.entry_jitter_m, args.entry_jitter_m)) if (seed % 2 == 1) else 0.0
             else:
                 jitter = 0.0
             planner_cfg = FixedPlannerConfig(
@@ -285,6 +331,7 @@ def main() -> None:
             recorder = RecordingScoopSkillWrapper(
                 inner_skill,
                 task,
+                state_layout=args.state_layout,
                 jpeg_quality=args.jpeg_quality,
                 preview_dir=preview_for_seed,
             )
@@ -329,7 +376,8 @@ def main() -> None:
             for win in recorder.completed_windows:
                 trip = int(win["trip_index"])
                 trip_verified = bool(
-                    safety_ok
+                    summary["passed"]
+                    and safety_ok
                     and win["accepted"]
                     and win["steps"] >= 60
                     and verdict_by_trip.get(trip, False)
@@ -370,7 +418,12 @@ def main() -> None:
             processed_seeds.append(seed)
             done_seeds.add(seed)
             manifest = {
-                "schema": "wheel_loader_two_scoop_local_demos_v1",
+                "schema": (
+                    "wheel_loader_two_scoop_local_demos_v2"
+                    if args.state_layout == STATE_LAYOUT_V2
+                    else "wheel_loader_two_scoop_local_demos_v1"
+                ),
+                "state_layout": args.state_layout,
                 "task_id": TWO_SCOOP_VISION_TASK_ID,
                 "frozen_contract_sha256": frozen_contract_sha256(),
                 "frozen_contract": frozen_contract_dict(),

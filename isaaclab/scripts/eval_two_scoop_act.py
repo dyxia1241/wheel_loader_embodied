@@ -26,6 +26,11 @@ if str(ISAACLAB_DIR) not in sys.path:
     sys.path.insert(0, str(ISAACLAB_DIR))
 
 from lerobot_bridge.act_ipc import request as ipc_request
+from two_scoop_act import (
+    EntryLocalOdometryTracker,
+    STATE_LAYOUT_V1,
+    STATE_LAYOUT_V2,
+)
 from wheel_loader_task.scoop_skill_interface import (
     LearnedScoopSkillAdapter,
     ScoopSkillContext,
@@ -86,9 +91,10 @@ def main() -> None:
                 f"ACT checkpoint contract mismatch: {hello.get('frozen_contract_sha256')} != {frozen_contract_sha256()}."
             )
         policy_mode = str(hello["mode"])
+        state_layout = str(hello.get("state_layout", STATE_LAYOUT_V1))
         print(
-            f"[eval] connected to ACT server mode={policy_mode} ckpt={hello['checkpoint_sha256'][:12]} "
-            f"seeds={args.seeds}",
+            f"[eval] connected to ACT server mode={policy_mode} layout={state_layout} "
+            f"ckpt={hello['checkpoint_sha256'][:12]} seeds={args.seeds}",
             flush=True,
         )
 
@@ -138,10 +144,18 @@ def main() -> None:
             act_calls = 0
             scoop_attempts_log: list[dict[str, Any]] = []
             current_ctx: dict[str, Any] = {}
+            odom_tracker = EntryLocalOdometryTracker()
+
+            def _root_xy() -> tuple[float, float]:
+                pos = task.loader.data.root_pos_w.torch[0] - task.scene.env_origins[0]
+                return (float(pos[0]), float(pos[1]))
 
             def _policy_reset(ctx: ScoopSkillContext) -> None:
                 fresh = task.sync_policy_camera()
                 latest_obs["policy"] = fresh["policy"]
+                if state_layout == STATE_LAYOUT_V2:
+                    raw0 = latest_obs["policy"]["state"][0].detach().cpu().numpy().astype(np.float32, copy=True)
+                    odom_tracker.reset(_root_xy(), (float(raw0[6]), float(raw0[7])))
                 current_ctx["trip"] = int(ctx.trip_index)
                 current_ctx["attempt"] = int(ctx.attempt_index)
                 current_ctx["required_loaded"] = int(ctx.required_loaded)
@@ -155,7 +169,11 @@ def main() -> None:
 
             def _policy_fn(obs: dict[str, Any]) -> torch.Tensor:
                 nonlocal act_calls
-                state_np = obs["state"][0].detach().cpu().numpy().astype(np.float32, copy=True)
+                raw_state = obs["state"][0].detach().cpu().numpy().astype(np.float32, copy=True)
+                if state_layout == STATE_LAYOUT_V2:
+                    state_np = odom_tracker.build_v2_state(raw_state, _root_xy())
+                else:
+                    state_np = raw_state
                 rgb_np = obs["rgb"][0].detach().cpu().numpy().astype(np.uint8, copy=True)
                 resp = ipc_request(conn, {"command": "act", "state": state_np, "rgb": rgb_np})
                 act_calls += 1
@@ -191,6 +209,8 @@ def main() -> None:
                             "loaded_count": int(len(result.loaded_particle_ids)),
                             "steps": int(result.steps),
                             "duration_s": round(float(result.duration_s), 2),
+                            "entry_dx_max_m": round(float(odom_tracker.max_dx_m), 3),
+                            "entry_dx_end_m": round(float(odom_tracker.last_dx_m), 3),
                         }
                     )
                 return action, result
@@ -262,6 +282,7 @@ def main() -> None:
         report = {
             "schema": "wheel_loader_two_scoop_act_closed_loop_eval_v1",
             "mode": policy_mode,
+            "state_layout": state_layout,
             "checkpoint_sha256": hello["checkpoint_sha256"],
             "plan_sha256": hello["plan_sha256"],
             "frozen_contract_sha256": frozen_contract_sha256(),

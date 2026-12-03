@@ -27,12 +27,89 @@ from PIL import Image
 # without importing wheel_loader_task (which pulls in isaaclab, absent from env_act).
 FROZEN_EVAL_SEEDS: tuple[int, ...] = (42, 43, 44, 45, 46)
 MODES = ("rgb_and_robot_state", "masked_rgb_and_robot_state")
+STATE_LAYOUT_V1 = "proprio23_with_prev_action"
+STATE_LAYOUT_V2 = "proprio19_entry_odom4"
+STATE_LAYOUTS = (STATE_LAYOUT_V1, STATE_LAYOUT_V2)
+SUPPORTED_DEMO_SCHEMAS = (
+    "wheel_loader_two_scoop_local_demos_v1",
+    "wheel_loader_two_scoop_local_demos_v2",
+)
+V2_STATE_STD_FLOOR = 0.05
+V2_STATE_NORM_CLIP = 10.0
 IMAGE_KEY = "observation.images.front"
 STATE_DIM = 23
 ACTION_DIM = 4
 IMAGE_HEIGHT = 240
 IMAGE_WIDTH = 320
 FPS = 30
+
+
+class EntryLocalOdometryTracker:
+    """Strictly deployable local odometry relative to scoop-skill entry pose.
+
+    Replaces the causal-confusion `prev_action` tail (`raw_state[19:23]`) with four
+    wheel/IMU-observable signals latched when `EXECUTE_SCOOP_SKILL` begins:
+      1. `dx_local / 4.0`: forward progress along entry heading (m)
+      2. `dy_local / 1.0`: lateral offset from entry line (m)
+      3. `sin(dyaw_local)`: yaw deviation from entry heading
+      4. `max_dx_local / 4.0`: peak forward progress reached in this attempt (m)
+    Zero global map coordinates and zero privileged pile/stone information.
+    """
+
+    def __init__(self) -> None:
+        self._origin_xy: tuple[float, float] | None = None
+        self._heading_xy: tuple[float, float] = (1.0, 0.0)
+        self.max_dx_m: float = 0.0
+        self.last_dx_m: float = 0.0
+
+    def reset(self, root_xy: tuple[float, float], forward_xy: tuple[float, float]) -> None:
+        fx, fy = float(forward_xy[0]), float(forward_xy[1])
+        norm = float(np.hypot(fx, fy))
+        if norm < 1e-6:
+            hx, hy = 1.0, 0.0
+        else:
+            hx, hy = fx / norm, fy / norm
+        self._origin_xy = (float(root_xy[0]), float(root_xy[1]))
+        self._heading_xy = (hx, hy)
+        self.max_dx_m = 0.0
+        self.last_dx_m = 0.0
+
+    def build_v2_state(
+        self,
+        raw_state_23: np.ndarray,
+        root_xy: tuple[float, float],
+    ) -> np.ndarray:
+        raw = np.asarray(raw_state_23, dtype=np.float32)
+        if raw.shape != (STATE_DIM,):
+            raise ValueError(f"Expected raw state shape ({STATE_DIM},), got {raw.shape}.")
+        if self._origin_xy is None:
+            self.reset(root_xy, (float(raw[6]), float(raw[7])))
+        x0, y0 = self._origin_xy
+        hx, hy = self._heading_xy
+        rx = float(root_xy[0]) - x0
+        ry = float(root_xy[1]) - y0
+        dx_local = rx * hx + ry * hy
+        dy_local = -rx * hy + ry * hx
+
+        fx, fy = float(raw[6]), float(raw[7])
+        fnorm = float(np.hypot(fx, fy))
+        if fnorm < 1e-6:
+            sin_dyaw = 0.0
+        else:
+            cx, cy = fx / fnorm, fy / fnorm
+            sin_dyaw = float(np.clip(hx * cy - hy * cx, -1.0, 1.0))
+
+        if dx_local > self.max_dx_m:
+            self.max_dx_m = float(dx_local)
+        self.last_dx_m = float(dx_local)
+
+        out = np.empty((STATE_DIM,), dtype=np.float32)
+        out[:19] = raw[:19]
+        out[19] = float(dx_local) / 4.0
+        out[20] = float(dy_local) / 1.0
+        out[21] = sin_dyaw
+        out[22] = float(self.max_dx_m) / 4.0
+        return out
 
 IMAGENET_MEAN = (0.485, 0.456, 0.406)
 IMAGENET_STD = (0.229, 0.224, 0.225)
@@ -80,9 +157,17 @@ def decode_rgb_jpeg(raw: bytes | bytearray | memoryview) -> np.ndarray:
     return arr
 
 
+def manifest_state_layout(manifest: dict[str, Any]) -> str:
+    layout = str(manifest.get("state_layout", STATE_LAYOUT_V1))
+    if layout not in STATE_LAYOUTS:
+        raise ValueError(f"Unsupported manifest state_layout: {layout!r}. Expected one of {STATE_LAYOUTS}.")
+    return layout
+
+
 def validate_manifest(manifest: dict[str, Any]) -> None:
-    if manifest.get("schema") != "wheel_loader_two_scoop_local_demos_v1":
+    if manifest.get("schema") not in SUPPORTED_DEMO_SCHEMAS:
         raise ValueError(f"Unsupported demo manifest schema: {manifest.get('schema')!r}.")
+    manifest_state_layout(manifest)
     if manifest.get("state_dim") != STATE_DIM or manifest.get("action_dim") != ACTION_DIM:
         raise ValueError("Demo manifest state/action dimensions differ from V6 contract.")
     episodes = manifest.get("episodes", [])
@@ -145,11 +230,18 @@ def compute_train_only_normalization(
     dataset_dir: Path,
     manifest: dict[str, Any],
     train_episode_indices: list[int],
+    *,
+    state_std_floor: float = 1e-6,
+    state_norm_clip: float | None = None,
 ) -> dict[str, dict[str, Any]]:
     """Compute state & action mean/std/min/max strictly from training episodes only."""
     validate_manifest(manifest)
     if not train_episode_indices:
         raise ValueError("train_episode_indices must be non-empty.")
+    if state_std_floor <= 0.0:
+        raise ValueError(f"state_std_floor must be positive, got {state_std_floor}.")
+    if state_norm_clip is not None and state_norm_clip <= 0.0:
+        raise ValueError(f"state_norm_clip must be positive when set, got {state_norm_clip}.")
     by_idx = {int(ep["episode_index"]): ep for ep in manifest["episodes"]}
 
     states_all: list[np.ndarray] = []
@@ -178,8 +270,13 @@ def compute_train_only_normalization(
             "max": arr.max(axis=0).tolist(),
         }
 
+    state_summary = _summarize(st_cat)
+    state_summary["std_floor"] = float(state_std_floor)
+    if state_norm_clip is not None:
+        state_summary["norm_clip"] = float(state_norm_clip)
+
     return {
-        "observation.state": _summarize(st_cat),
+        "observation.state": state_summary,
         "action": _summarize(ac_cat),
     }
 
@@ -314,9 +411,15 @@ def actor_inputs(
     if float(img.min()) < 0.0 or float(img.max()) > 1.00001:
         raise ValueError("RGB pixel values outside [0, 1].")
 
-    s_mean = st.new_tensor(stats["observation.state"]["mean"])
-    s_std = st.new_tensor(stats["observation.state"]["std"]).clamp_min(1e-6)
+    s_stats = stats["observation.state"]
+    std_floor = float(s_stats.get("std_floor", 1e-6))
+    s_mean = st.new_tensor(s_stats["mean"])
+    s_std = st.new_tensor(s_stats["std"]).clamp_min(std_floor)
     st = (st - s_mean) / s_std
+    norm_clip = s_stats.get("norm_clip")
+    if norm_clip is not None:
+        clip_v = float(norm_clip)
+        st = st.clamp(-clip_v, clip_v)
 
     i_mean = img.new_tensor(IMAGENET_MEAN).view(1, 3, 1, 1)
     i_std = img.new_tensor(IMAGENET_STD).view(1, 3, 1, 1)
@@ -343,13 +446,20 @@ def denormalize_actions(actions, stats: dict[str, Any]):
 __all__ = [
     "ACTION_DIM",
     "DEFAULT_POLICY_CONFIG",
+    "EntryLocalOdometryTracker",
     "FPS",
     "IMAGE_HEIGHT",
     "IMAGE_KEY",
     "IMAGE_WIDTH",
     "MODES",
     "STATE_DIM",
+    "STATE_LAYOUTS",
+    "STATE_LAYOUT_V1",
+    "STATE_LAYOUT_V2",
+    "SUPPORTED_DEMO_SCHEMAS",
     "TwoScoopLocalDataset",
+    "V2_STATE_NORM_CLIP",
+    "V2_STATE_STD_FLOOR",
     "actor_inputs",
     "build_parent_seed_splits",
     "canonical_sha256",
@@ -357,6 +467,7 @@ __all__ = [
     "decode_rgb_jpeg",
     "denormalize_actions",
     "make_policy_config",
+    "manifest_state_layout",
     "normalize_actions",
     "sha256_file",
     "validate_manifest",

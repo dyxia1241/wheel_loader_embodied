@@ -30,13 +30,17 @@ from lerobot.policies.act.modeling_act import ACTPolicy
 from two_scoop_act import (
     DEFAULT_POLICY_CONFIG,
     MODES,
+    STATE_LAYOUT_V2,
     TwoScoopLocalDataset,
+    V2_STATE_NORM_CLIP,
+    V2_STATE_STD_FLOOR,
     actor_inputs,
     build_parent_seed_splits,
     canonical_sha256,
     compute_train_only_normalization,
     denormalize_actions,
     make_policy_config,
+    manifest_state_layout,
     normalize_actions,
     sha256_file,
     validate_manifest,
@@ -81,6 +85,24 @@ def parse_args() -> argparse.Namespace:
     parser.add_argument("--train-seed", type=int, default=42)
     parser.add_argument("--chunk-size", type=int, default=30)
     parser.add_argument("--n-action-steps", type=int, default=10)
+    parser.add_argument(
+        "--temporal-ensemble-coeff",
+        type=float,
+        default=None,
+        help="Optional ACT temporal ensembling decay coeff (e.g. 0.01); requires n_action_steps=1.",
+    )
+    parser.add_argument(
+        "--state-std-floor",
+        type=float,
+        default=None,
+        help="Minimum std floor for state normalization (defaults to 0.05 for v2, 1e-6 for v1).",
+    )
+    parser.add_argument(
+        "--state-norm-clip",
+        type=float,
+        default=None,
+        help="Optional symmetric clip bound for normalized state (defaults to 10.0 for v2, None for v1).",
+    )
     return parser.parse_args()
 
 
@@ -94,6 +116,20 @@ def main() -> None:
     manifest_path = dataset_dir / "manifest.json"
     manifest = json.loads(manifest_path.read_text())
     validate_manifest(manifest)
+    state_layout = manifest_state_layout(manifest)
+
+    state_std_floor = (
+        float(args.state_std_floor)
+        if args.state_std_floor is not None
+        else (V2_STATE_STD_FLOOR if state_layout == STATE_LAYOUT_V2 else 1e-6)
+    )
+    state_norm_clip = (
+        float(args.state_norm_clip)
+        if args.state_norm_clip is not None
+        else (V2_STATE_NORM_CLIP if state_layout == STATE_LAYOUT_V2 else None)
+    )
+    if args.temporal_ensemble_coeff is not None and int(args.n_action_steps) != 1:
+        raise ValueError("temporal_ensemble_coeff requires --n-action-steps 1.")
 
     splits = build_parent_seed_splits(
         manifest,
@@ -101,14 +137,26 @@ def main() -> None:
         test_seed_count=args.test_seeds,
         split_seed=args.split_seed,
     )
-    stats = compute_train_only_normalization(dataset_dir, manifest, splits["episodes"]["train"])
+    stats = compute_train_only_normalization(
+        dataset_dir,
+        manifest,
+        splits["episodes"]["train"],
+        state_std_floor=state_std_floor,
+        state_norm_clip=state_norm_clip,
+    )
 
     policy_cfg_dict = dict(DEFAULT_POLICY_CONFIG)
     policy_cfg_dict["chunk_size"] = int(args.chunk_size)
     policy_cfg_dict["n_action_steps"] = int(args.n_action_steps)
+    policy_cfg_dict["temporal_ensemble_coeff"] = (
+        float(args.temporal_ensemble_coeff) if args.temporal_ensemble_coeff is not None else None
+    )
 
     plan_payload = {
-        "schema": "wheel_loader_two_scoop_act_plan_v1",
+        "schema": "wheel_loader_two_scoop_act_plan_v2" if state_layout == STATE_LAYOUT_V2 else "wheel_loader_two_scoop_act_plan_v1",
+        "state_layout": state_layout,
+        "state_std_floor": state_std_floor,
+        "state_norm_clip": state_norm_clip,
         "manifest_sha256": sha256_file(manifest_path),
         "frozen_contract_sha256": manifest["frozen_contract_sha256"],
         "splits": splits,
@@ -271,6 +319,7 @@ def main() -> None:
                             {
                                 "state_dict": {k: v.detach().cpu() for k, v in policy.state_dict().items()},
                                 "mode": args.mode,
+                                "state_layout": state_layout,
                                 "policy": policy_cfg_dict,
                                 "normalization": stats,
                                 "plan_sha256": plan_sha256,
@@ -296,6 +345,7 @@ def main() -> None:
             "schema": "wheel_loader_two_scoop_act_training_report_v1",
             "passed": True,
             "mode": args.mode,
+            "state_layout": state_layout,
             "dataset_dir": str(dataset_dir),
             "plan": plan_payload,
             "plan_sha256": plan_sha256,
