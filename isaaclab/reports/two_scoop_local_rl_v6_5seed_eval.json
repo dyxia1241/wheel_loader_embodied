@@ -1,0 +1,476 @@
+{
+  "action_repeat_at_30hz": 3,
+  "avg_total_delivered": 54.8,
+  "checkpoint": "/home/limx/tsinghua/manip_research/wheel_loader_ros2_gazebo/runs/two_scoop_local_rl_v6/model_320.pt",
+  "frozen_contract": {
+    "apron_channel_width_m": 3.1,
+    "apron_mouth_width_m": 4.5,
+    "apron_pitches_deg": [
+      4.0,
+      14.0,
+      24.0
+    ],
+    "apron_side_cheek_deg": 38.0,
+    "apron_working_width_m": 4.1,
+    "asset_profile": "two_scoop_v6",
+    "episode_length_s": 300.0,
+    "eval_seeds": [
+      42,
+      43,
+      44,
+      45,
+      46
+    ],
+    "local_scoop_budget_s": 28.0,
+    "max_scoop_attempts_per_trip": 2,
+    "particle_count": 160,
+    "safety": {
+      "max_hopper_safety_violations": 0,
+      "max_lost_earlier_deposits": 0,
+      "max_out_of_bounds_particles": 0,
+      "max_wheel_material_contact_violations": 0
+    },
+    "scene_profile": "transfer_apron_cheeked_v1",
+    "schema": "wheel_loader_two_scoop_transfer_contract_v1",
+    "target_cycles": 2,
+    "task_id": "Isaac-WheelLoader-TwoScoopTransfer-Direct-v0",
+    "trips": [
+      {
+        "max_residual": 4,
+        "min_delivered_same_id": 5,
+        "min_loaded": 6,
+        "trip": 1
+      },
+      {
+        "max_residual": 2,
+        "min_delivered_same_id": 2,
+        "min_loaded": 4,
+        "trip": 2
+      }
+    ]
+  },
+  "frozen_contract_sha256": "4961dd88bdf7cd1b74bfadb2c711ec67174e4ff05842aaca38b5dc53030eb0d2",
+  "pass_rate": 0.4,
+  "passed_count": 2,
+  "per_seed": [
+    {
+      "failure_reason": "prepare_source_entry_failed:entry_pose_timeout",
+      "passed": false,
+      "safety_flags": {
+        "hopper_safety_violation": false,
+        "out_of_bounds": false,
+        "wheel_material_contact_violation": false
+      },
+      "scoop_attempts": [
+        {
+          "accepted": true,
+          "attempt": 1,
+          "duration_s": 10.23,
+          "end_dx_local_m": 2.503,
+          "end_steer_rad": 0.0479,
+          "end_x_gap_m": 2.9851,
+          "loaded_count": 51,
+          "max_contained": 51,
+          "max_dx_local_m": 3.5478,
+          "reason": "learned_scoop_verified",
+          "required_loaded": 6,
+          "steps": 307,
+          "trip": 1
+        },
+        {
+          "accepted": false,
+          "attempt": 1,
+          "duration_s": 28.0,
+          "end_dx_local_m": 1.8491,
+          "end_steer_rad": 0.0126,
+          "end_x_gap_m": 2.9792,
+          "loaded_count": 36,
+          "max_contained": 36,
+          "max_dx_local_m": 3.4223,
+          "reason": "learned_scoop_timeout",
+          "required_loaded": 4,
+          "steps": 840,
+          "trip": 2
+        }
+      ],
+      "seed": 42,
+      "sim_time_s": 133.87,
+      "stage": "failed",
+      "total_unique_delivered": 50,
+      "trip_records": [
+        {
+          "loaded_count": 51,
+          "new_delivered_count": 50,
+          "redump_attempts": 0,
+          "residual_count": 0,
+          "same_id_delivered_count": 50,
+          "scoop_attempts": 1,
+          "trip": 1,
+          "trip_seconds": 38.033
+        }
+      ],
+      "trip_verdicts": [
+        {
+          "loaded_count": 51,
+          "lost_earlier_count": 0,
+          "new_delivered_count": 50,
+          "passed": true,
+          "reasons": [],
+          "residual_count": 0,
+          "same_id_delivered_count": 50,
+          "trip": 1
+        },
+        {
+          "passed": false,
+          "reasons": [
+            "missing_trip"
+          ],
+          "trip": 2
+        }
+      ],
+      "wall_s": 107.53
+    },
+    {
+      "failure_reason": "prepare_source_entry_failed:entry_pose_timeout",
+      "passed": false,
+      "safety_flags": {
+        "hopper_safety_violation": false,
+        "out_of_bounds": false,
+        "wheel_material_contact_violation": false
+      },
+      "scoop_attempts": [
+        {
+          "accepted": false,
+          "attempt": 1,
+          "duration_s": 28.0,
+          "end_dx_local_m": 2.3213,
+          "end_steer_rad": -0.0088,
+          "end_x_gap_m": 2.3176,
+          "loaded_count": 19,
+          "max_contained": 23,
+          "max_dx_local_m": 3.8994,
+          "reason": "learned_scoop_timeout",
+          "required_loaded": 6,
+          "steps": 840,
+          "trip": 1
+        }
+      ],
+      "seed": 43,
+      "sim_time_s": 61.87,
+      "stage": "failed",
+      "total_unique_delivered": 0,
+      "trip_records": [],
+      "trip_verdicts": [
+        {
+          "passed": false,
+          "reasons": [
+            "missing_trip"
+          ],
+          "trip": 1
+        },
+        {
+          "passed": false,
+          "reasons": [
+            "missing_trip"
+          ],
+          "trip": 2
+        }
+      ],
+      "wall_s": 51.71
+    },
+    {
+      "failure_reason": "prepare_source_entry_failed:entry_pose_timeout",
+      "passed": false,
+      "safety_flags": {
+        "hopper_safety_violation": false,
+        "out_of_bounds": false,
+        "wheel_material_contact_violation": false
+      },
+      "scoop_attempts": [
+        {
+          "accepted": false,
+          "attempt": 1,
+          "duration_s": 28.0,
+          "end_dx_local_m": 1.4069,
+          "end_steer_rad": -0.2978,
+          "end_x_gap_m": 3.6464,
+          "loaded_count": 11,
+          "max_contained": 21,
+          "max_dx_local_m": 1.434,
+          "reason": "learned_scoop_timeout",
+          "required_loaded": 6,
+          "steps": 840,
+          "trip": 1
+        },
+        {
+          "accepted": true,
+          "attempt": 2,
+          "duration_s": 27.2,
+          "end_dx_local_m": 2.3786,
+          "end_steer_rad": 0.0313,
+          "end_x_gap_m": 2.7774,
+          "loaded_count": 44,
+          "max_contained": 46,
+          "max_dx_local_m": 3.3724,
+          "reason": "learned_scoop_verified",
+          "required_loaded": 6,
+          "steps": 816,
+          "trip": 1
+        },
+        {
+          "accepted": false,
+          "attempt": 1,
+          "duration_s": 28.0,
+          "end_dx_local_m": 2.3642,
+          "end_steer_rad": -0.0179,
+          "end_x_gap_m": 2.6412,
+          "loaded_count": 34,
+          "max_contained": 34,
+          "max_dx_local_m": 3.3742,
+          "reason": "learned_scoop_timeout",
+          "required_loaded": 4,
+          "steps": 840,
+          "trip": 2
+        }
+      ],
+      "seed": 44,
+      "sim_time_s": 195.5,
+      "stage": "failed",
+      "total_unique_delivered": 45,
+      "trip_records": [
+        {
+          "loaded_count": 44,
+          "new_delivered_count": 45,
+          "redump_attempts": 0,
+          "residual_count": 0,
+          "same_id_delivered_count": 44,
+          "scoop_attempts": 2,
+          "trip": 1,
+          "trip_seconds": 97.4
+        }
+      ],
+      "trip_verdicts": [
+        {
+          "loaded_count": 44,
+          "lost_earlier_count": 0,
+          "new_delivered_count": 45,
+          "passed": true,
+          "reasons": [],
+          "residual_count": 0,
+          "same_id_delivered_count": 44,
+          "trip": 1
+        },
+        {
+          "passed": false,
+          "reasons": [
+            "missing_trip"
+          ],
+          "trip": 2
+        }
+      ],
+      "wall_s": 159.85
+    },
+    {
+      "failure_reason": null,
+      "passed": true,
+      "safety_flags": {
+        "hopper_safety_violation": false,
+        "out_of_bounds": false,
+        "wheel_material_contact_violation": false
+      },
+      "scoop_attempts": [
+        {
+          "accepted": true,
+          "attempt": 1,
+          "duration_s": 22.07,
+          "end_dx_local_m": 2.3128,
+          "end_steer_rad": 0.0445,
+          "end_x_gap_m": 2.9714,
+          "loaded_count": 49,
+          "max_contained": 50,
+          "max_dx_local_m": 3.4841,
+          "reason": "learned_scoop_verified",
+          "required_loaded": 6,
+          "steps": 662,
+          "trip": 1
+        },
+        {
+          "accepted": true,
+          "attempt": 1,
+          "duration_s": 19.53,
+          "end_dx_local_m": 2.0664,
+          "end_steer_rad": 0.0478,
+          "end_x_gap_m": 3.3314,
+          "loaded_count": 44,
+          "max_contained": 44,
+          "max_dx_local_m": 3.5747,
+          "reason": "learned_scoop_verified",
+          "required_loaded": 4,
+          "steps": 586,
+          "trip": 2
+        }
+      ],
+      "seed": 45,
+      "sim_time_s": 144.37,
+      "stage": "complete",
+      "total_unique_delivered": 93,
+      "trip_records": [
+        {
+          "loaded_count": 49,
+          "new_delivered_count": 50,
+          "redump_attempts": 0,
+          "residual_count": 0,
+          "same_id_delivered_count": 49,
+          "scoop_attempts": 1,
+          "trip": 1,
+          "trip_seconds": 49.633
+        },
+        {
+          "loaded_count": 44,
+          "new_delivered_count": 43,
+          "redump_attempts": 0,
+          "residual_count": 0,
+          "same_id_delivered_count": 43,
+          "scoop_attempts": 1,
+          "trip": 2,
+          "trip_seconds": 46.167
+        }
+      ],
+      "trip_verdicts": [
+        {
+          "loaded_count": 49,
+          "lost_earlier_count": 0,
+          "new_delivered_count": 50,
+          "passed": true,
+          "reasons": [],
+          "residual_count": 0,
+          "same_id_delivered_count": 49,
+          "trip": 1
+        },
+        {
+          "loaded_count": 44,
+          "lost_earlier_count": 0,
+          "new_delivered_count": 43,
+          "passed": true,
+          "reasons": [],
+          "residual_count": 0,
+          "same_id_delivered_count": 43,
+          "trip": 2
+        }
+      ],
+      "wall_s": 116.02
+    },
+    {
+      "failure_reason": null,
+      "passed": true,
+      "safety_flags": {
+        "hopper_safety_violation": false,
+        "out_of_bounds": false,
+        "wheel_material_contact_violation": false
+      },
+      "scoop_attempts": [
+        {
+          "accepted": true,
+          "attempt": 1,
+          "duration_s": 20.73,
+          "end_dx_local_m": 2.1723,
+          "end_steer_rad": 0.0526,
+          "end_x_gap_m": 3.1646,
+          "loaded_count": 49,
+          "max_contained": 49,
+          "max_dx_local_m": 3.6005,
+          "reason": "learned_scoop_verified",
+          "required_loaded": 6,
+          "steps": 622,
+          "trip": 1
+        },
+        {
+          "accepted": true,
+          "attempt": 1,
+          "duration_s": 22.73,
+          "end_dx_local_m": 2.108,
+          "end_steer_rad": 0.0615,
+          "end_x_gap_m": 2.9155,
+          "loaded_count": 38,
+          "max_contained": 38,
+          "max_dx_local_m": 3.8348,
+          "reason": "learned_scoop_verified",
+          "required_loaded": 4,
+          "steps": 682,
+          "trip": 2
+        }
+      ],
+      "seed": 46,
+      "sim_time_s": 147.73,
+      "stage": "complete",
+      "total_unique_delivered": 86,
+      "trip_records": [
+        {
+          "loaded_count": 49,
+          "new_delivered_count": 49,
+          "redump_attempts": 0,
+          "residual_count": 0,
+          "same_id_delivered_count": 48,
+          "scoop_attempts": 1,
+          "trip": 1,
+          "trip_seconds": 48.633
+        },
+        {
+          "loaded_count": 38,
+          "new_delivered_count": 37,
+          "redump_attempts": 0,
+          "residual_count": 0,
+          "same_id_delivered_count": 37,
+          "scoop_attempts": 1,
+          "trip": 2,
+          "trip_seconds": 49.6
+        }
+      ],
+      "trip_verdicts": [
+        {
+          "loaded_count": 49,
+          "lost_earlier_count": 0,
+          "new_delivered_count": 49,
+          "passed": true,
+          "reasons": [],
+          "residual_count": 0,
+          "same_id_delivered_count": 48,
+          "trip": 1
+        },
+        {
+          "loaded_count": 38,
+          "lost_earlier_count": 0,
+          "new_delivered_count": 37,
+          "passed": true,
+          "reasons": [],
+          "residual_count": 0,
+          "same_id_delivered_count": 37,
+          "trip": 2
+        }
+      ],
+      "wall_s": 116.45
+    }
+  ],
+  "privileged_features_received": true,
+  "run_dir": "/home/limx/tsinghua/manip_research/wheel_loader_ros2_gazebo/runs/two_scoop_local_rl_v6",
+  "safety_violation_seeds": 0,
+  "schema": "wheel_loader_two_scoop_local_rl_eval_v1",
+  "seeds": [
+    42,
+    43,
+    44,
+    45,
+    46
+  ],
+  "total_seeds": 5,
+  "total_wall_time_s": 551.57,
+  "train_meta": {
+    "action_repeat_at_30hz": 3,
+    "decimation": null,
+    "max_iterations": 320,
+    "num_envs": 48,
+    "obs_dim": 42
+  },
+  "trip1_first_try_count": 3,
+  "trip1_pass_count": 4
+}

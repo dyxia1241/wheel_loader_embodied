@@ -16,6 +16,14 @@ WHOLE_PILE_TRANSFER_TASK_ID = "Isaac-WheelLoader-WholePileTransfer-Direct-v0"
 WHOLE_PILE_VISION_TASK_ID = "Isaac-WheelLoader-WholePileTransfer-RGB-Direct-v0"
 TWO_SCOOP_TRANSFER_TASK_ID = "Isaac-WheelLoader-TwoScoopTransfer-Direct-v0"
 TWO_SCOOP_VISION_TASK_ID = "Isaac-WheelLoader-TwoScoopTransfer-RGB-Direct-v0"
+TWO_SCOOP_LOCAL_RL_TASK_ID = "Isaac-WheelLoader-TwoScoopLocalRL-Direct-v0"
+
+gym.register(
+    id=TWO_SCOOP_LOCAL_RL_TASK_ID,
+    entry_point=f"{__name__}.two_scoop_local_rl_env:TwoScoopLocalRLEnv",
+    disable_env_checker=True,
+    kwargs={"env_cfg_entry_point": f"{__name__}.two_scoop_local_rl_env_cfg:TwoScoopLocalRLEnvCfg"},
+)
 
 gym.register(
     id=TWO_SCOOP_TRANSFER_TASK_ID,

@@ -63,7 +63,7 @@ class WheelLoaderHopperEnv(WheelLoaderGravityFeedEnv):
         render_mode: str | None = None,
         **kwargs,
     ):
-        if cfg.scene.num_envs != 1:
+        if cfg.scene.num_envs != 1 and not getattr(cfg, "allow_multi_env", False):
             raise ValueError("The resource-safe V4 hopper task currently supports one environment.")
         self._hopper_layout = self._resolve_hopper_layout(cfg)
         self._hopper_center_xy = self._hopper_layout["center_xy"]

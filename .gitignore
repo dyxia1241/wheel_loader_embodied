@@ -15,6 +15,7 @@ isaaclab/data/
 isaaclab/artifacts/
 isaaclab/checkpoints/
 isaaclab/runs/
+runs/
 isaaclab/videos/
 *.mp4
 !docs/pics/*.mp4
