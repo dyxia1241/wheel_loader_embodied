@@ -152,6 +152,10 @@ def test_policy_action_envelope_matches_fixed_planner_carry_targets() -> None:
     min_bucket_rad = bucket_min + 0.5 * (cfg.policy_min_bucket_action + 1.0) * (
         bucket_max - bucket_min
     )
+    min_bucket_rad_later = bucket_min + 0.5 * (cfg.policy_min_bucket_action_later + 1.0) * (
+        bucket_max - bucket_min
+    )
     assert math.isclose(max_boom_rad, planner_cfg.transport_boom_rad, abs_tol=0.005)
     assert math.isclose(min_bucket_rad, planner_cfg.transport_first_bucket_rad, abs_tol=0.005)
+    assert math.isclose(min_bucket_rad_later, planner_cfg.transport_later_bucket_rad, abs_tol=0.005)
 
