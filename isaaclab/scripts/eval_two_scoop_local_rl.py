@@ -54,13 +54,22 @@ def _load_rl_actor(run_dir: Path, checkpoint: Path | None, device: str):
                 raise FileNotFoundError(f"No model_*.pt or actor_jit.pt found in {run_dir}")
             checkpoint = pts[-1]
 
+    policy_max_boom_action = float(meta.get("policy_max_boom_action", 1.0))
+    policy_min_bucket_action = float(meta.get("policy_min_bucket_action", -1.0))
+
+    def _apply_policy_envelope(out: torch.Tensor) -> torch.Tensor:
+        out = torch.clamp(out, -1.0, 1.0)
+        out[..., 2] = out[..., 2].clamp(max=policy_max_boom_action)
+        out[..., 3] = out[..., 3].clamp(min=policy_min_bucket_action)
+        return out
+
     if checkpoint.name.endswith("jit.pt"):
         module = torch.jit.load(str(checkpoint), map_location=device)
         module.eval()
 
         def _predict_jit(obs: torch.Tensor) -> torch.Tensor:
             with torch.no_grad():
-                return torch.clamp(module(obs.to(device)), -1.0, 1.0)
+                return _apply_policy_envelope(module(obs.to(device)))
 
         return _predict_jit, str(checkpoint), meta
 
@@ -99,7 +108,7 @@ def _load_rl_actor(run_dir: Path, checkpoint: Path | None, device: str):
         with torch.no_grad():
             td = TensorDict({"policy": obs.to(device)}, batch_size=[obs.shape[0]])
             out = actor.act_inference(td) if hasattr(actor, "act_inference") else actor(td)
-            return torch.clamp(out, -1.0, 1.0)
+            return _apply_policy_envelope(out)
 
     return _predict_mlp, str(checkpoint), meta
 

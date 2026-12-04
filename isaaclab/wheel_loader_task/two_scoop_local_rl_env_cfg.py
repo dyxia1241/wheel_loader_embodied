@@ -41,6 +41,12 @@ class TwoScoopLocalRLEnvCfg(TwoScoopTransferEnvCfg):
     # 20 steps at 10 Hz = 2.0 s physical settle (identical to 60 steps at 30 Hz).
     startup_settle_steps: int = 20
 
+    # Policy action envelope aligned 1:1 with FixedTransferPlanner transport carry posture
+    # (transport_boom_rad=+0.42 -> a[2]=+0.440, transport_first_bucket_rad=-0.82 -> a[3]=-0.812)
+    # so handoff to REVERSE_CLEAR has zero mechanical hard-stop slam and zero un-curl whip.
+    policy_max_boom_action: float = 0.440
+    policy_min_bucket_action: float = -0.812
+
     # Handoff verification matches LearnedScoopSkillAdapter (boom >= 0.28 rad held 0.50 s),
     # gated during RL training on V-cycle root_x staging [+0.95, +2.05 m] (matching Rule Expert
     # +1.34..+1.54 m so FixedTransferPlanner.REVERSE_CLEAR has its full 3.5-4.6 m reverse-turn
@@ -48,7 +54,7 @@ class TwoScoopLocalRLEnvCfg(TwoScoopTransferEnvCfg):
     # final action commands (zero bucket opening transient, zero boom overshoot, zero forward surge).
     handoff_boom_rad: float = 0.28
     handoff_hold_s: float = 0.50
-    handoff_clean_bucket_rad: float = -0.78
+    handoff_clean_bucket_rad: float = -0.72
     handoff_min_root_x_m: float = 0.95
     handoff_max_root_x_m: float = 2.05
     handoff_min_x_gap_m: float = 1.65
@@ -58,10 +64,10 @@ class TwoScoopLocalRLEnvCfg(TwoScoopTransferEnvCfg):
     handoff_max_abs_y_m: float = 0.55
     handoff_max_wheel_cmd: float = 0.05
     handoff_max_steer_cmd: float = 0.18
-    handoff_max_boom_cmd: float = 0.62
+    handoff_max_boom_cmd: float = 0.48
     handoff_max_boom_rad: float = 0.43
     handoff_max_bucket_cmd: float = -0.72
-    handoff_min_bucket_rad: float = -0.94
+    handoff_min_bucket_rad: float = -0.86
     handoff_max_forward_vx_m_s: float = 0.20
 
     # Scenario mixture at reset (Trip 1 full + Trip 2 realistic post-Trip-1 + Trip 3 cleanup).

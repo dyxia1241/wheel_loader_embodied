@@ -138,3 +138,20 @@ def test_frozen_two_scoop_contract_hash_unchanged() -> None:
         frozen_contract_sha256()
         == "4961dd88bdf7cd1b74bfadb2c711ec67174e4ff05842aaca38b5dc53030eb0d2"
     )
+
+
+def test_policy_action_envelope_matches_fixed_planner_carry_targets() -> None:
+    from wheel_loader_task.hierarchical_transfer_planner import FixedPlannerConfig
+    from wheel_loader_task.two_scoop_local_rl_env_cfg import TwoScoopLocalRLEnvCfg
+
+    cfg = TwoScoopLocalRLEnvCfg()
+    planner_cfg = FixedPlannerConfig()
+    boom_min, boom_max = cfg.boom_target_range
+    bucket_min, bucket_max = cfg.bucket_target_range
+    max_boom_rad = boom_min + 0.5 * (cfg.policy_max_boom_action + 1.0) * (boom_max - boom_min)
+    min_bucket_rad = bucket_min + 0.5 * (cfg.policy_min_bucket_action + 1.0) * (
+        bucket_max - bucket_min
+    )
+    assert math.isclose(max_boom_rad, planner_cfg.transport_boom_rad, abs_tol=0.005)
+    assert math.isclose(min_bucket_rad, planner_cfg.transport_first_bucket_rad, abs_tol=0.005)
+

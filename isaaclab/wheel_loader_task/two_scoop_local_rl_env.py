@@ -164,9 +164,14 @@ class TwoScoopLocalRLEnv(WheelLoaderGranularMultiCycleEnv):
         self._settled_pile_poses = settled
 
     def _pre_physics_step(self, actions: torch.Tensor) -> None:
+        # Align local scoop policy action envelope with FixedTransferPlanner transport carry
+        # posture (boom <= +0.42 rad, bucket >= -0.82 rad) so handoff has zero hydraulic snap.
+        aligned = actions.clone().clamp(-1.0, 1.0)
+        aligned[:, 2] = aligned[:, 2].clamp(max=float(self.cfg.policy_max_boom_action))
+        aligned[:, 3] = aligned[:, 3].clamp(min=float(self.cfg.policy_min_bucket_action))
         # Lock actuator limits to the exact EXECUTE_SCOOP_SKILL hydraulic mode (phase 2).
         self._expert_phase.fill_(2)
-        super()._pre_physics_step(actions)
+        super()._pre_physics_step(aligned)
 
     def _reset_idx(self, env_ids: Sequence[int] | None) -> None:
         if env_ids is None:
@@ -407,7 +412,7 @@ class TwoScoopLocalRLEnv(WheelLoaderGranularMultiCycleEnv):
         target_y = pstats["front_y"]
         self._rl_prev_lip_dist[env_ids] = torch.hypot(target_x - est_lip_x, target_y - est_lip_y)
         self._rl_prev_curl_prog[env_ids] = torch.clamp(
-            (0.40 - joint_pos[:, self.bucket_joint_ids[0]]) / 1.24, 0.0, 1.0
+            (0.40 - joint_pos[:, self.bucket_joint_ids[0]]) / 1.20, 0.0, 1.0
         )
         self._rl_prev_boom_prog[env_ids] = torch.clamp(
             (joint_pos[:, self.boom_joint_ids[0]] - float(self.cfg.entry_boom_nominal_rad))
@@ -604,9 +609,8 @@ class TwoScoopLocalRLEnv(WheelLoaderGranularMultiCycleEnv):
         lift_unlocked = has_load.float()
         fill_scale = torch.clamp(contained.float() / 24.0, 0.45, 1.35)
 
-        # Saturate curl_prog at bucket_rad = -0.84 rad (matching FixedTransferPlanner carry -0.82 rad
-        # without hitting the -1.047 rad mechanical stop that causes handoff un-curl whiplash).
-        curl_prog = torch.clamp((0.40 - bucket_rad) / 1.24, 0.0, 1.0)
+        # Saturate curl_prog at bucket_rad = -0.80 rad (matching aligned -0.82 rad carry envelope).
+        curl_prog = torch.clamp((0.40 - bucket_rad) / 1.20, 0.0, 1.0)
         x_gap = aux["front_wheel_x_gap_m"]
         min_stage_x = float(self.cfg.handoff_min_root_x_m) + 0.30
         max_stage_x = float(self.cfg.handoff_max_root_x_m) - 0.30
@@ -689,9 +693,6 @@ class TwoScoopLocalRLEnv(WheelLoaderGranularMultiCycleEnv):
         bad_boom_cmd = (self.actions[:, 2] - 0.48).clamp_min(0.0) * (
             boom_rad >= 0.20
         ).float()
-        # Keep bucket near FixedTransferPlanner carry angle (-0.82..-0.92 rad) instead of hard-stop -1.047 rad.
-        overcurl_rad = (float(self.cfg.handoff_min_bucket_rad) - bucket_rad).clamp_min(0.0)
-        overcurl_cmd = (-0.88 - self.actions[:, 3]).clamp_min(0.0)
         # Brake smoothly to zero wheel speed during boom lift once already inside the staging zone.
         lift_drift_pen = (torch.abs(self.actions[:, 0]) - 0.15).clamp_min(0.0) * (
             retract_ready & (boom_rad >= 0.08)
@@ -701,8 +702,6 @@ class TwoScoopLocalRLEnv(WheelLoaderGranularMultiCycleEnv):
             + float(self.cfg.rew_carry_bad_wheel_cmd) * bad_whl_cmd
             + float(self.cfg.rew_carry_bad_steer_cmd) * bad_str_cmd
             + float(self.cfg.rew_carry_bad_boom_cmd) * bad_boom_cmd
-            + float(self.cfg.rew_carry_overcurl_rad) * overcurl_rad
-            - 2.00 * overcurl_cmd
             - 0.60 * lift_drift_pen
         )
         # Penalize lifting before bucket is deep-curled OR lifting to handoff height before retract/clean posture
@@ -733,10 +732,8 @@ class TwoScoopLocalRLEnv(WheelLoaderGranularMultiCycleEnv):
             1.0,
         )
         clean_posture = (
-            (bucket_rad <= float(self.cfg.handoff_clean_bucket_rad))
-            & (bucket_rad >= float(self.cfg.handoff_min_bucket_rad))
-            & (self.actions[:, 3] <= -0.76)
-            & (self.actions[:, 3] >= -0.90)
+            (bucket_rad <= -0.74)
+            & (self.actions[:, 3] <= -0.75)
             & (self.actions[:, 0] <= 0.0)
             & (self.actions[:, 2] <= float(self.cfg.handoff_max_boom_cmd))
             & (torch.abs(self.actions[:, 1]) <= 0.12)

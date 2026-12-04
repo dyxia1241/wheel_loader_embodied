@@ -172,6 +172,8 @@ def main() -> None:
         "action_dim": 4,
         "policy_control_hz": round(1.0 / float(raw_env.unwrapped.step_dt), 2),
         "action_repeat_at_30hz": max(1, int(round(float(raw_env.unwrapped.step_dt) * 30.0))),
+        "policy_max_boom_action": float(env_cfg.policy_max_boom_action),
+        "policy_min_bucket_action": float(env_cfg.policy_min_bucket_action),
         "num_envs": int(args.num_envs),
         "steps_per_env": int(args.steps_per_env),
         "max_iterations": int(args.max_iterations),
