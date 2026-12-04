@@ -1,0 +1,107 @@
+{
+  "output_mp4": "/home/limx/tsinghua/manip_research/wheel_loader_ros2_gazebo/docs/pics/two_scoop_v6_vision_rl_distilled.mp4",
+  "policy_mode": "rgb_and_robot_state",
+  "seed": 45,
+  "target_cycles": 4,
+  "completed_cycles": 4,
+  "total_unique_delivered": 106,
+  "sim_elapsed_s": 338.67,
+  "frames_written": 2078,
+  "video_duration_s": 69.27,
+  "wall_s": 697.8,
+  "safety_flags": {
+    "wheel_material_contact_violation": false,
+    "hopper_safety_violation": false,
+    "out_of_bounds": false
+  },
+  "stage": "complete",
+  "failure_reason": null,
+  "scoop_attempts": [
+    {
+      "trip": 1,
+      "attempt": 1,
+      "accepted": false,
+      "reason": "learned_scoop_timeout",
+      "loaded_count": 6,
+      "duration_s": 28.0
+    },
+    {
+      "trip": 1,
+      "attempt": 2,
+      "accepted": true,
+      "reason": "learned_scoop_verified",
+      "loaded_count": 38,
+      "duration_s": 7.4
+    },
+    {
+      "trip": 2,
+      "attempt": 1,
+      "accepted": true,
+      "reason": "learned_scoop_verified",
+      "loaded_count": 36,
+      "duration_s": 6.63
+    },
+    {
+      "trip": 3,
+      "attempt": 1,
+      "accepted": false,
+      "reason": "learned_scoop_timeout",
+      "loaded_count": 0,
+      "duration_s": 28.0
+    },
+    {
+      "trip": 3,
+      "attempt": 2,
+      "accepted": true,
+      "reason": "learned_scoop_verified",
+      "loaded_count": 16,
+      "duration_s": 7.33
+    },
+    {
+      "trip": 4,
+      "attempt": 1,
+      "accepted": true,
+      "reason": "learned_scoop_verified",
+      "loaded_count": 15,
+      "duration_s": 6.67
+    }
+  ],
+  "trip_records": [
+    {
+      "trip": 1,
+      "loaded_count": 38,
+      "new_delivered_count": 37,
+      "residual_count": 0,
+      "scoop_attempts": 2,
+      "redump_attempts": 0,
+      "trip_seconds": 72.9
+    },
+    {
+      "trip": 2,
+      "loaded_count": 36,
+      "new_delivered_count": 38,
+      "residual_count": 0,
+      "scoop_attempts": 1,
+      "redump_attempts": 0,
+      "trip_seconds": 33.8
+    },
+    {
+      "trip": 3,
+      "loaded_count": 16,
+      "new_delivered_count": 16,
+      "residual_count": 0,
+      "scoop_attempts": 2,
+      "redump_attempts": 0,
+      "trip_seconds": 72.03
+    },
+    {
+      "trip": 4,
+      "loaded_count": 15,
+      "new_delivered_count": 15,
+      "residual_count": 0,
+      "scoop_attempts": 1,
+      "redump_attempts": 0,
+      "trip_seconds": 33.7
+    }
+  ]
+}

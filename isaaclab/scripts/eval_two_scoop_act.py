@@ -49,6 +49,8 @@ def parse_args() -> argparse.Namespace:
     parser.add_argument("--socket", type=Path, required=True)
     parser.add_argument("--output", type=Path, required=True)
     parser.add_argument("--seeds", type=int, nargs="+", default=list(FROZEN_EVAL_SEEDS))
+    parser.add_argument("--cycles", type=int, default=2, help="Target cycles per episode (2 = frozen benchmark; >2 = stress test).")
+    parser.add_argument("--episode-length-s", type=float, default=None, help="Optional episode time budget override for cycles > 2.")
     parser.add_argument("--lift-boom-threshold-rad", type=float, default=0.28)
     parser.add_argument("--stable-hold-s", type=float, default=0.50)
     AppLauncher.add_app_launcher_args(parser)
@@ -71,6 +73,7 @@ def main() -> None:
 
         from scripts.build_two_scoop_assets import audit_two_scoop_assets
         from wheel_loader_task import TWO_SCOOP_VISION_TASK_ID
+        import wheel_loader_task.hierarchical_transfer_planner as htp
         from wheel_loader_task.hierarchical_transfer_planner import (
             FixedPlannerConfig,
             FixedTransferPlanner,
@@ -79,7 +82,30 @@ def main() -> None:
             require_two_scoop_granule_asset,
             require_two_scoop_loader_asset,
         )
-        from wheel_loader_task.two_scoop_vision_env import TwoScoopVisionEnvCfg
+        from wheel_loader_task.two_scoop_transfer_contract import TripContract
+        from wheel_loader_task.two_scoop_vision_env import TwoScoopVisionEnv, TwoScoopVisionEnvCfg
+        from wheel_loader_task.wheel_loader_granular_multicycle_env import (
+            WheelLoaderGranularMultiCycleEnv,
+        )
+
+        stress_mode = int(args.cycles) > 2
+        if stress_mode:
+            def _stress_trip_contract(trip_index: int) -> TripContract:
+                if trip_index == 1:
+                    return TripContract(trip=1, min_loaded=6, min_delivered_same_id=5, max_residual=4)
+                return TripContract(trip=trip_index, min_loaded=4, min_delivered_same_id=2, max_residual=2)
+
+            htp.trip_contract = _stress_trip_contract
+
+            class _ContinuousVisionStressEnv(TwoScoopVisionEnv):
+                supported_cycle_slots = tuple(range(1, max(12, int(args.cycles) + 2)))
+
+                def __init__(self, cfg: TwoScoopVisionEnvCfg, **kwargs) -> None:
+                    WheelLoaderGranularMultiCycleEnv.__init__(self, cfg, **kwargs)
+                    self._stable_delivery_steps = torch.zeros_like(self._delivered, dtype=torch.long)
+                    self.policy_camera = self.scene["policy_camera"]
+                    self._last_camera_frame = torch.full((self.num_envs,), -1, dtype=torch.long, device=self.device)
+                    self._camera_timestamp_s = torch.zeros(self.num_envs, dtype=torch.float32, device=self.device)
 
         # Connect to the isolated CPU ACT server
         conn = socket.socket(socket.AF_UNIX, socket.SOCK_STREAM)
@@ -117,8 +143,14 @@ def main() -> None:
         cfg = TwoScoopVisionEnvCfg()
         cfg.seed = int(args.seeds[0])
         cfg.sim.device = args.device
-        env = gym.make(TWO_SCOOP_VISION_TASK_ID, cfg=cfg)
-        task = env.unwrapped
+        if stress_mode:
+            cfg.target_cycles = int(args.cycles)
+            cfg.episode_length_s = float(args.episode_length_s or max(300.0, 95.0 * int(args.cycles)))
+            env = _ContinuousVisionStressEnv(cfg=cfg)
+            task = env
+        else:
+            env = gym.make(TWO_SCOOP_VISION_TASK_ID, cfg=cfg)
+            task = env.unwrapped
 
         bucket_corners = torch.tensor(
             [
@@ -217,10 +249,18 @@ def main() -> None:
 
             skill.step = _wrapped_step  # type: ignore[method-assign]
 
+            planner_cfg = (
+                FixedPlannerConfig(
+                    target_cycles=int(args.cycles),
+                    episode_budget_s=float(cfg.episode_length_s),
+                )
+                if stress_mode
+                else FixedPlannerConfig()
+            )
             planner = FixedTransferPlanner(
                 task,
                 skill,
-                config=FixedPlannerConfig(),
+                config=planner_cfg,
                 bucket_collisions=bucket_collisions,
                 bucket_radius_m=bucket_radius_m,
                 bucket_corners=bucket_corners,
@@ -288,15 +328,27 @@ def main() -> None:
                         failure_reason = f"out_of_bounds@{pre_reset_done['stage']}"
                     elif pre_reset_done.get("truncated"):
                         failure_reason = f"episode_timeout@{pre_reset_done['stage']}"
+            total_unique_deliv = (
+                len({int(pid) for r in summary.get("trip_records", []) for pid in r.get("new_delivered_ids", ())})
+                if stress_mode
+                else int(ev["total_unique_delivered"])
+            )
+            passed_flag = (
+                (str(summary.get("stage")) == "complete" and len(summary.get("trip_records", [])) >= int(args.cycles))
+                if stress_mode
+                else bool(summary["passed"])
+            ) and not any(safety_flags.values())
             entry = {
                 "seed": seed,
-                "passed": bool(summary["passed"]) and not any(safety_flags.values()),
+                "passed": passed_flag,
+                "target_cycles": int(args.cycles),
+                "completed_cycles": len(summary.get("trip_records", [])),
                 "stage": str(summary.get("stage")),
                 "failure_reason": failure_reason,
                 "sim_time_s": round(float(summary["elapsed_s"]), 2),
                 "wall_s": wall_s,
                 "act_calls": act_calls,
-                "total_unique_delivered": int(ev["total_unique_delivered"]),
+                "total_unique_delivered": total_unique_deliv,
                 "trip_verdicts": ev["trip_verdicts"],
                 "safety_flags": safety_flags,
                 "scoop_attempts": scoop_attempts_log,
