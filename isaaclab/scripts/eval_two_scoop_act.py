@@ -226,35 +226,79 @@ def main() -> None:
                 bucket_corners=bucket_corners,
             )
 
-            with torch.inference_mode():
-                task.render_enabled = idx_s == 0
-                obs, _ = env.reset(seed=seed)
-                task.render_enabled = False
-                latest_obs["policy"] = obs["policy"]
-                while not planner.is_done:
-                    action = planner.step()
-                    if action is None:
-                        break
-                    obs, _, terminated, truncated, _ = env.step(action)
+            # Read-only spy around task._get_dones to capture pre-auto-reset safety flags
+            # before DirectRLEnv.step() clears them via _reset_idx().
+            orig_get_dones = task._get_dones
+            pre_reset_done: dict[str, Any] = {}
+
+            def _spy_get_dones():
+                term, trunc = orig_get_dones()
+                if (bool(term[0]) or bool(trunc[0])) and not pre_reset_done:
+                    pre_reset_done.update(
+                        {
+                            "terminated": bool(term[0]),
+                            "truncated": bool(trunc[0]),
+                            "stage": str(planner.stage.value),
+                            "wheel_material_contact_violation": bool(
+                                task._wheel_material_contact_violation[0]
+                            ),
+                            "hopper_safety_violation": bool(
+                                task._hopper_safety_violation[0]
+                            ),
+                            "out_of_bounds": bool(task._out_of_bounds[0]),
+                            "state_valid": bool(task._task_state_valid[0]),
+                        }
+                    )
+                return term, trunc
+
+            task._get_dones = _spy_get_dones  # type: ignore[method-assign]
+            try:
+                with torch.inference_mode():
+                    task.render_enabled = idx_s == 0
+                    obs, _ = env.reset(seed=seed)
+                    task.render_enabled = False
                     latest_obs["policy"] = obs["policy"]
-                    if bool(terminated[0]) or bool(truncated[0]):
-                        planner.step()
-                        break
+                    while not planner.is_done:
+                        action = planner.step()
+                        if action is None:
+                            break
+                        obs, _, terminated, truncated, _ = env.step(action)
+                        latest_obs["policy"] = obs["policy"]
+                        if bool(terminated[0]) or bool(truncated[0]):
+                            planner.step()
+                            break
+            finally:
+                task._get_dones = orig_get_dones  # type: ignore[method-assign]
 
             summary = planner.summary()
             wall_s = round(time.perf_counter() - t_seed, 2)
             ev = summary["evaluation"]
+            safety_flags = dict(summary["safety_flags"])
+            failure_reason = summary.get("failure_reason")
+            if pre_reset_done:
+                for k in ("wheel_material_contact_violation", "hopper_safety_violation", "out_of_bounds"):
+                    if pre_reset_done.get(k):
+                        safety_flags[k] = True
+                if failure_reason is None and not bool(summary["passed"]):
+                    if safety_flags.get("wheel_material_contact_violation"):
+                        failure_reason = f"wheel_material_contact_violation@{pre_reset_done['stage']}"
+                    elif safety_flags.get("hopper_safety_violation"):
+                        failure_reason = f"hopper_safety_violation@{pre_reset_done['stage']}"
+                    elif safety_flags.get("out_of_bounds"):
+                        failure_reason = f"out_of_bounds@{pre_reset_done['stage']}"
+                    elif pre_reset_done.get("truncated"):
+                        failure_reason = f"episode_timeout@{pre_reset_done['stage']}"
             entry = {
                 "seed": seed,
-                "passed": bool(summary["passed"]),
+                "passed": bool(summary["passed"]) and not any(safety_flags.values()),
                 "stage": str(summary.get("stage")),
-                "failure_reason": summary.get("failure_reason"),
+                "failure_reason": failure_reason,
                 "sim_time_s": round(float(summary["elapsed_s"]), 2),
                 "wall_s": wall_s,
                 "act_calls": act_calls,
                 "total_unique_delivered": int(ev["total_unique_delivered"]),
                 "trip_verdicts": ev["trip_verdicts"],
-                "safety_flags": summary["safety_flags"],
+                "safety_flags": safety_flags,
                 "scoop_attempts": scoop_attempts_log,
                 "trip_records": [
                     {

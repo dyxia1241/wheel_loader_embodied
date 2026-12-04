@@ -208,6 +208,20 @@ def parse_args() -> argparse.Namespace:
     parser.add_argument("--jpeg-quality", type=int, default=92)
     parser.add_argument("--preview-dir", type=Path, default=None,
                         help="Optional folder to save sample onboard RGB PNGs for visual inspection.")
+    parser.add_argument(
+        "--teacher-rl-run-dir",
+        type=Path,
+        default=None,
+        help="Optional Stage-1 Privileged RL run dir (enables RL->Vision distillation collection).",
+    )
+    parser.add_argument(
+        "--teacher-rl-checkpoint",
+        type=Path,
+        default=None,
+        help="Optional explicit RL teacher checkpoint (e.g. model_200.pt) inside --teacher-rl-run-dir.",
+    )
+    parser.add_argument("--teacher-lift-boom-threshold-rad", type=float, default=0.28)
+    parser.add_argument("--teacher-stable-hold-s", type=float, default=0.50)
     AppLauncher.add_app_launcher_args(parser)
     parser.set_defaults(headless=True, enable_cameras=True, device="cuda:0", livestream=0)
     return parser.parse_args()
@@ -237,7 +251,10 @@ def main() -> None:
             FixedPlannerConfig,
             FixedTransferPlanner,
         )
-        from wheel_loader_task.scoop_skill_interface import ExpertScoopSkillAdapter
+        from wheel_loader_task.scoop_skill_interface import (
+            ExpertScoopSkillAdapter,
+            LearnedScoopSkillAdapter,
+        )
         from wheel_loader_task.two_scoop_asset_paths import (
             require_two_scoop_granule_asset,
             require_two_scoop_loader_asset,
@@ -247,6 +264,28 @@ def main() -> None:
             TWO_SCOOP_CAMERA_QUATERNION_XYZW,
             TwoScoopVisionEnvCfg,
         )
+
+        rl_teacher_predict = None
+        rl_teacher_ckpt_str: str | None = None
+        rl_teacher_meta: dict[str, Any] = {}
+        rl_teacher_action_repeat = 3
+        if args.teacher_rl_run_dir is not None:
+            from scripts.eval_two_scoop_local_rl import (
+                PrivilegedRLActionProvider,
+                _load_rl_actor,
+            )
+
+            rl_teacher_predict, rl_teacher_ckpt_str, rl_teacher_meta = _load_rl_actor(
+                args.teacher_rl_run_dir.resolve(),
+                args.teacher_rl_checkpoint.resolve() if args.teacher_rl_checkpoint is not None else None,
+                args.device,
+            )
+            rl_teacher_action_repeat = int(rl_teacher_meta.get("action_repeat_at_30hz", 3))
+            print(
+                f"[collect] using Privileged RL teacher ckpt={rl_teacher_ckpt_str} "
+                f"action_repeat={rl_teacher_action_repeat}",
+                flush=True,
+            )
 
         loader_usd = require_two_scoop_loader_asset()
         granule_usd = require_two_scoop_granule_asset()
@@ -327,7 +366,24 @@ def main() -> None:
                 if (args.preview_dir is not None and idx_s == 0)
                 else None
             )
-            inner_skill = ExpertScoopSkillAdapter(task, low_apron_entry=True)
+            if rl_teacher_predict is not None:
+                provider = PrivilegedRLActionProvider(
+                    task,
+                    rl_teacher_predict,
+                    stable_hold_s=float(args.teacher_stable_hold_s),
+                    action_repeat=rl_teacher_action_repeat,
+                )
+                inner_skill = LearnedScoopSkillAdapter(
+                    task,
+                    provider.act,
+                    skill_name=f"rl_teacher_{args.teacher_rl_run_dir.name}",
+                    observation_fn=provider.observe,
+                    policy_reset_fn=provider.reset,
+                    lift_boom_threshold_rad=float(args.teacher_lift_boom_threshold_rad),
+                    stable_hold_s=float(args.teacher_stable_hold_s),
+                )
+            else:
+                inner_skill = ExpertScoopSkillAdapter(task, low_apron_entry=True)
             recorder = RecordingScoopSkillWrapper(
                 inner_skill,
                 task,
@@ -344,25 +400,58 @@ def main() -> None:
                 bucket_corners=bucket_corners,
             )
 
-            with torch.inference_mode():
-                # Ensure initial camera buffer is populated on the very first reset,
-                # then disable RTX rendering outside EXECUTE_SCOOP_SKILL (physics is identical).
-                task.render_enabled = idx_s == 0
-                obs, _ = env.reset(seed=seed)
-                task.render_enabled = False
-                recorder.set_latest_obs(obs["policy"])
-                while not planner.is_done:
-                    action = planner.step()
-                    if action is None:
-                        break
-                    obs, _, terminated, truncated, _ = env.step(action)
+            # Read-only spy around task._get_dones to capture pre-auto-reset safety flags
+            # before DirectRLEnv.step() clears them via _reset_idx().
+            orig_get_dones = task._get_dones
+            pre_reset_done: dict[str, Any] = {}
+
+            def _spy_get_dones():
+                term, trunc = orig_get_dones()
+                if (bool(term[0]) or bool(trunc[0])) and not pre_reset_done:
+                    pre_reset_done.update(
+                        {
+                            "terminated": bool(term[0]),
+                            "truncated": bool(trunc[0]),
+                            "stage": str(planner.stage.value),
+                            "wheel_material_contact_violation": bool(
+                                task._wheel_material_contact_violation[0]
+                            ),
+                            "hopper_safety_violation": bool(
+                                task._hopper_safety_violation[0]
+                            ),
+                            "out_of_bounds": bool(task._out_of_bounds[0]),
+                        }
+                    )
+                return term, trunc
+
+            task._get_dones = _spy_get_dones  # type: ignore[method-assign]
+            try:
+                with torch.inference_mode():
+                    # Ensure initial camera buffer is populated on the very first reset,
+                    # then disable RTX rendering outside EXECUTE_SCOOP_SKILL (physics is identical).
+                    task.render_enabled = idx_s == 0
+                    obs, _ = env.reset(seed=seed)
+                    task.render_enabled = False
                     recorder.set_latest_obs(obs["policy"])
-                    if bool(terminated[0]) or bool(truncated[0]):
-                        planner.step()
-                        break
+                    while not planner.is_done:
+                        action = planner.step()
+                        if action is None:
+                            break
+                        obs, _, terminated, truncated, _ = env.step(action)
+                        recorder.set_latest_obs(obs["policy"])
+                        if bool(terminated[0]) or bool(truncated[0]):
+                            planner.step()
+                            break
+            finally:
+                task._get_dones = orig_get_dones  # type: ignore[method-assign]
 
             summary = planner.summary()
-            safety_ok = not any(summary["safety_flags"].values())
+            safety_flags = dict(summary["safety_flags"])
+            for k in ("wheel_material_contact_violation", "hopper_safety_violation", "out_of_bounds"):
+                if pre_reset_done.get(k):
+                    safety_flags[k] = True
+            safety_ok = not any(safety_flags.values())
+            episode_passed = bool(summary["passed"]) and safety_ok
             delivered_by_trip = {
                 int(rec["trip"]): int(len(rec["new_delivered_ids"]))
                 for rec in summary.get("trip_records", [])
@@ -376,8 +465,7 @@ def main() -> None:
             for win in recorder.completed_windows:
                 trip = int(win["trip_index"])
                 trip_verified = bool(
-                    summary["passed"]
-                    and safety_ok
+                    episode_passed
                     and win["accepted"]
                     and win["steps"] >= 60
                     and verdict_by_trip.get(trip, False)
@@ -424,6 +512,12 @@ def main() -> None:
                     else "wheel_loader_two_scoop_local_demos_v1"
                 ),
                 "state_layout": args.state_layout,
+                "teacher_type": (
+                    "privileged_rl_teacher"
+                    if rl_teacher_predict is not None
+                    else "rule_expert"
+                ),
+                "teacher_checkpoint": rl_teacher_ckpt_str,
                 "task_id": TWO_SCOOP_VISION_TASK_ID,
                 "frozen_contract_sha256": frozen_contract_sha256(),
                 "frozen_contract": frozen_contract_dict(),
@@ -450,12 +544,12 @@ def main() -> None:
             manifest_path.write_text(json.dumps(manifest, indent=2) + "\n")
             wall_s = time.perf_counter() - t_seed
             fail_info = (
-                f" reason={summary.get('failure_reason')} safety={summary['safety_flags']}"
-                if not summary["passed"]
+                f" reason={summary.get('failure_reason') or pre_reset_done.get('stage')} safety={safety_flags}"
+                if not episode_passed
                 else ""
             )
             print(
-                f"[seed={seed}] passed={summary['passed']} deliv={summary['evaluation']['total_unique_delivered']} "
+                f"[seed={seed}] passed={episode_passed} deliv={summary['evaluation']['total_unique_delivered']} "
                 f"kept_windows={kept} jitter={jitter:+.2f}m total_eps={len(existing_records)} "
                 f"wall={wall_s:.1f}s elapsed={time.perf_counter() - t_start_all:.1f}s{fail_info}",
                 flush=True,
