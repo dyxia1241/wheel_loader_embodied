@@ -220,6 +220,96 @@ class TwoScoopActTests(unittest.TestCase):
             self.assertAlmostEqual(float(out["observation.state"][0, 8]), 0.005 / V2_STATE_STD_FLOOR, places=4)
             self.assertLessEqual(float(out["observation.state"].abs().max()), V2_STATE_NORM_CLIP)
 
+    def test_dagger_takeover_trigger_and_stall_window_trimming(self) -> None:
+        from two_scoop_act import should_trigger_dagger_takeover, trim_dagger_stall_window
+
+        # Healthy progress never triggers takeover
+        self.assertIsNone(should_trigger_dagger_takeover(89, max_dx_local_m=0.45, boom_rad=-0.15))
+        self.assertIsNone(should_trigger_dagger_takeover(90, max_dx_local_m=1.40, boom_rad=-0.10))
+        self.assertIsNone(should_trigger_dagger_takeover(240, max_dx_local_m=2.80, boom_rad=0.31))
+
+        # Entry-mouth hesitation at 3.0s triggers entry_stall
+        self.assertEqual(
+            should_trigger_dagger_takeover(90, max_dx_local_m=0.48, boom_rad=-0.15),
+            "entry_stall",
+        )
+        # Late hesitation to finish lifting at 8.0s triggers late_lift_stall
+        self.assertEqual(
+            should_trigger_dagger_takeover(240, max_dx_local_m=2.60, boom_rad=0.10),
+            "late_lift_stall",
+        )
+
+        # Trimming keeps full episode when no takeover occurred
+        self.assertEqual(trim_dagger_stall_window(210, None), 0)
+        # Strict HG-DAgger defaults to pre_takeover_keep=0 (post-takeover frames only)
+        self.assertEqual(trim_dagger_stall_window(280, 90), 90)
+        self.assertEqual(trim_dagger_stall_window(280, 90, post_takeover_skip=3), 93)
+        self.assertEqual(trim_dagger_stall_window(280, 90, pre_takeover_keep=20), 70)
+        self.assertEqual(trim_dagger_stall_window(120, 10, pre_takeover_keep=20), 0)
+
+    def test_curate_hg_dagger_post_takeover_removes_pre_takeover_and_carryover(self) -> None:
+        import json
+        from two_scoop_act import curate_hg_dagger_post_takeover_dataset
+
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            src = root / "dagger_raw"
+            out = root / "dagger_clean"
+            src.mkdir()
+            man = _make_synthetic_dataset(src, [120, 121], frames_per_ep=100)
+            man["schema"] = "wheel_loader_two_scoop_local_demos_v2"
+            man["state_layout"] = STATE_LAYOUT_V2
+            # Ep 0 had takeover at raw step 90 with prior_trim=70 -> local tk at 20
+            man["episodes"][0]["dagger_takeover_step"] = 90
+            man["episodes"][0]["dagger_trimmed_frames"] = 70
+            # Ep 1..3 had no takeover
+            for ep in man["episodes"][1:]:
+                ep["dagger_takeover_step"] = None
+                ep["dagger_trimmed_frames"] = 0
+            (src / "manifest.json").write_text(json.dumps(man))
+
+            curated = curate_hg_dagger_post_takeover_dataset(
+                src, out, post_takeover_skip=3, min_kept_frames=50
+            )
+            self.assertEqual(curated["curated_from"]["trimmed_takeover_episodes"], 1)
+            self.assertEqual(curated["curated_from"]["dropped_contaminated_frames"], 23)
+            self.assertEqual(curated["episodes"][0]["frames"], 77)
+            self.assertEqual(curated["episodes"][0]["dagger_trimmed_frames"], 93)
+            self.assertEqual(curated["episodes"][1]["frames"], 100)
+            self.assertTrue((out / curated["episodes"][1]["file"]).is_symlink())
+            self.assertFalse((out / curated["episodes"][0]["file"]).is_symlink())
+            with np.load(out / curated["episodes"][0]["file"], allow_pickle=True) as z:
+                self.assertEqual(z["action"].shape[0], 77)
+
+    def test_merge_demo_datasets_preserves_provenance_and_blocks_overlap(self) -> None:
+        import json
+        from two_scoop_act import merge_demo_datasets
+
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            d1 = root / "base"
+            d2 = root / "dagger"
+            out = root / "merged"
+            d1.mkdir()
+            d2.mkdir()
+            m1 = _make_synthetic_dataset(d1, [100, 101, 102, 103], frames_per_ep=10)
+            m2 = _make_synthetic_dataset(d2, [120, 121, 122, 123], frames_per_ep=12)
+            for m, d in ((m1, d1), (m2, d2)):
+                m["schema"] = "wheel_loader_two_scoop_local_demos_v2"
+                m["state_layout"] = STATE_LAYOUT_V2
+                (d / "manifest.json").write_text(json.dumps(m))
+
+            merged = merge_demo_datasets([d1, d2], out)
+            self.assertEqual(merged["total_episodes"], 16)
+            self.assertEqual([ep["episode_index"] for ep in merged["episodes"]], list(range(16)))
+            self.assertEqual(len(merged["sources"]), 2)
+            for ep in merged["episodes"]:
+                self.assertTrue((out / ep["file"]).exists())
+
+            # Overlapping parent seeds across merged datasets must fail fast
+            with self.assertRaises(ValueError):
+                merge_demo_datasets([d1, d1], root / "dup_merged")
+
 
 if __name__ == "__main__":
     unittest.main()

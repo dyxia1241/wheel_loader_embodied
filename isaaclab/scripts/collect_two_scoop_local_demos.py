@@ -18,6 +18,7 @@ import itertools
 import json
 import math
 from pathlib import Path
+import socket
 import sys
 import time
 import traceback
@@ -35,7 +36,10 @@ from two_scoop_act import (
     STATE_LAYOUTS,
     STATE_LAYOUT_V1,
     STATE_LAYOUT_V2,
+    should_trigger_dagger_takeover,
+    trim_dagger_stall_window,
 )
+from lerobot_bridge.act_ipc import request as ipc_request
 from wheel_loader_task.scoop_skill_interface import (
     ScoopSkillContext,
     ScoopSkillPolicy,
@@ -56,6 +60,114 @@ def encode_rgb_jpeg(rgb: np.ndarray, quality: int = 92) -> bytes:
     return buf.getvalue()
 
 
+class DAggerActionProvider:
+    """Interactive HG-DAgger policy: rolls out vision student, labels with RL teacher.
+
+    If the vision student stalls at the chute mouth or fails to lift in time,
+    the privileged RL teacher seamlessly takes over execution for the rest of
+    that scoop so every saved trajectory recovers cleanly with 0 violations.
+    """
+
+    def __init__(
+        self,
+        task: Any,
+        teacher_provider: Any,
+        student_conn: socket.socket,
+        *,
+        entry_stall_step: int = 90,
+        entry_min_dx_m: float = 1.15,
+        late_stall_step: int = 240,
+        lift_boom_threshold_rad: float = 0.28,
+    ) -> None:
+        import torch
+
+        self.task = task
+        self.teacher = teacher_provider
+        self.student_conn = student_conn
+        self.entry_stall_step = int(entry_stall_step)
+        self.entry_min_dx_m = float(entry_min_dx_m)
+        self.late_stall_step = int(late_stall_step)
+        self.lift_boom_threshold_rad = float(lift_boom_threshold_rad)
+        self._act_low = torch.full((4,), -1.0, dtype=torch.float32, device=task.device)
+        self._act_high = torch.full((4,), 1.0, dtype=torch.float32, device=task.device)
+        self._state_rgb_getter = None
+        self.last_label_action = None
+        self.takeover_step: int | None = None
+        self.takeover_reason: str | None = None
+        self.student_calls: int = 0
+
+    def bind_state_rgb_getter(self, getter) -> None:
+        self._state_rgb_getter = getter
+
+    def reset(self, context: ScoopSkillContext) -> None:
+        self.teacher.reset(context)
+        ipc_request(self.student_conn, {"command": "reset"})
+        self.last_label_action = None
+        self.takeover_step = None
+        self.takeover_reason = None
+
+    def observe(self, task, context: ScoopSkillContext, step_index: int) -> dict[str, Any]:
+        return {"task": task, "context": context, "step_index": int(step_index)}
+
+    def act(self, obs_bundle: dict[str, Any]):
+        import torch
+
+        task = obs_bundle["task"]
+        ctx = obs_bundle["context"]
+        step_index = int(obs_bundle["step_index"])
+
+        boom_rad = float(task.loader.data.joint_pos.torch[0, task.boom_joint_ids[0]])
+        max_dx = float(self.teacher.last_trace.get("max_dx_local_m", 0.0))
+
+        just_took_over = False
+        if self.takeover_step is None:
+            reason = should_trigger_dagger_takeover(
+                step_index,
+                max_dx_local_m=max_dx,
+                boom_rad=boom_rad,
+                entry_stall_step=self.entry_stall_step,
+                entry_min_dx_m=self.entry_min_dx_m,
+                late_stall_step=self.late_stall_step,
+                lift_boom_threshold_rad=self.lift_boom_threshold_rad,
+            )
+            if reason is not None:
+                self.takeover_step = step_index
+                self.takeover_reason = reason
+                just_took_over = True
+                # Reset teacher prev_action to current neutral joint pose so takeover
+                # recovery is never damped by the stalled student's previous command.
+                joints = task.loader.data.joint_pos.torch
+                self.teacher.prev_action = task._targets_to_actions(
+                    torch.zeros((1,), device=task.device),
+                    joints[:, task.boom_joint_ids[0]],
+                    joints[:, task.bucket_joint_ids[0]],
+                    steering=joints[:, task.steering_joint_ids[0]],
+                )
+
+        teacher_action = self.teacher.act(self.teacher.observe(task, ctx, step_index))
+        if just_took_over and step_index % self.teacher.action_repeat != 0:
+            # Force a fresh teacher query if takeover occurred mid action-repeat tick.
+            aligned_step = step_index - (step_index % self.teacher.action_repeat)
+            teacher_action = self.teacher.act(self.teacher.observe(task, ctx, aligned_step))
+        if just_took_over:
+            self.teacher.held_action = teacher_action.clone()
+
+        self.last_label_action = teacher_action.clone()
+        if self.takeover_step is None:
+            if self._state_rgb_getter is None:
+                raise RuntimeError("DAggerActionProvider requires bind_state_rgb_getter().")
+            state_np, rgb_np = self._state_rgb_getter()
+            resp = ipc_request(self.student_conn, {"command": "act", "state": state_np, "rgb": rgb_np})
+            self.student_calls += 1
+            raw = torch.as_tensor(resp["action"], dtype=torch.float32, device=task.device)
+            student_action = torch.clamp(raw, min=self._act_low, max=self._act_high).unsqueeze(0)
+            # Keep RL teacher's prev_action aligned with the truly executed student action.
+            self.teacher.prev_action = student_action.clone()
+            return student_action
+
+        return teacher_action
+
+
 class RecordingScoopSkillWrapper(ScoopSkillPolicy):
     """Wraps any ScoopSkillPolicy to record exact `(state, rgb, action)` windows."""
 
@@ -67,6 +179,8 @@ class RecordingScoopSkillWrapper(ScoopSkillPolicy):
         state_layout: str = STATE_LAYOUT_V2,
         jpeg_quality: int = 92,
         preview_dir: Path | None = None,
+        dagger_provider: DAggerActionProvider | None = None,
+        dagger_pre_takeover_keep: int = 0,
     ) -> None:
         if state_layout not in STATE_LAYOUTS:
             raise ValueError(f"Unsupported state_layout: {state_layout!r}.")
@@ -75,8 +189,11 @@ class RecordingScoopSkillWrapper(ScoopSkillPolicy):
         self.state_layout = state_layout
         self.jpeg_quality = int(jpeg_quality)
         self.preview_dir = preview_dir
+        self.dagger_provider = dagger_provider
+        self.dagger_pre_takeover_keep = int(dagger_pre_takeover_keep)
         self._odom = EntryLocalOdometryTracker()
         self._latest_obs: dict[str, Any] | None = None
+        self._current_state_rgb: tuple[np.ndarray, np.ndarray] | None = None
         self._context: ScoopSkillContext | None = None
         self._states: list[np.ndarray] = []
         self._actions: list[np.ndarray] = []
@@ -84,6 +201,13 @@ class RecordingScoopSkillWrapper(ScoopSkillPolicy):
         self._boom_rad: list[float] = []
         self._contained_counts: list[int] = []
         self.completed_windows: list[dict[str, Any]] = []
+        if self.dagger_provider is not None:
+            self.dagger_provider.bind_state_rgb_getter(self._get_current_state_rgb)
+
+    def _get_current_state_rgb(self) -> tuple[np.ndarray, np.ndarray]:
+        if self._current_state_rgb is None:
+            raise RuntimeError("No current (state, rgb) cached for DAgger step.")
+        return self._current_state_rgb
 
     def _root_xy(self) -> tuple[float, float]:
         pos = self.task.loader.data.root_pos_w.torch[0] - self.task.scene.env_origins[0]
@@ -125,6 +249,7 @@ class RecordingScoopSkillWrapper(ScoopSkillPolicy):
         else:
             state_np = raw_state
         rgb_np = obs["rgb"][0].detach().cpu().numpy().astype(np.uint8, copy=True)
+        self._current_state_rgb = (state_np, rgb_np)
         boom = float(self.task.loader.data.joint_pos.torch[0, self.task.boom_joint_ids[0]])
         contained = int(
             (
@@ -136,7 +261,12 @@ class RecordingScoopSkillWrapper(ScoopSkillPolicy):
 
         action, result = self.inner.step(step_index)
         if action is not None:
-            act_np = action[0].detach().cpu().numpy().astype(np.float32, copy=True)
+            label_tensor = (
+                self.dagger_provider.last_label_action
+                if (self.dagger_provider is not None and self.dagger_provider.last_label_action is not None)
+                else action
+            )
+            act_np = label_tensor[0].detach().cpu().numpy().astype(np.float32, copy=True)
             if state_np.shape != (23,) or act_np.shape != (4,):
                 raise ValueError(f"Unexpected shapes: state={state_np.shape} act={act_np.shape}")
             if not (np.isfinite(state_np).all() and np.isfinite(act_np).all()):
@@ -156,6 +286,21 @@ class RecordingScoopSkillWrapper(ScoopSkillPolicy):
                 Image.fromarray(rgb_np).save(out)
             return action, None
 
+        raw_steps = len(self._states)
+        takeover_step = self.dagger_provider.takeover_step if self.dagger_provider is not None else None
+        takeover_reason = self.dagger_provider.takeover_reason if self.dagger_provider is not None else None
+        trim_start = trim_dagger_stall_window(
+            raw_steps,
+            takeover_step,
+            pre_takeover_keep=self.dagger_pre_takeover_keep,
+            min_kept_frames=60,
+        )
+        kept_states = self._states[trim_start:]
+        kept_actions = self._actions[trim_start:]
+        kept_jpegs = self._rgb_jpegs[trim_start:]
+        kept_boom = self._boom_rad[trim_start:]
+        kept_contained = self._contained_counts[trim_start:]
+
         self.completed_windows.append(
             {
                 "trip_index": int(self._context.trip_index),
@@ -164,14 +309,18 @@ class RecordingScoopSkillWrapper(ScoopSkillPolicy):
                 "reason": str(result.reason),
                 "loaded_count": len(result.loaded_particle_ids),
                 "loaded_particle_ids": list(result.loaded_particle_ids),
-                "steps": len(self._states),
+                "steps": len(kept_states),
+                "raw_steps": raw_steps,
+                "dagger_takeover_step": takeover_step,
+                "dagger_takeover_reason": takeover_reason,
+                "dagger_trimmed_frames": int(trim_start),
                 "duration_s": float(result.duration_s),
                 "skill_name": str(result.skill_name),
-                "states": np.stack(self._states, axis=0) if self._states else np.zeros((0, 23), np.float32),
-                "actions": np.stack(self._actions, axis=0) if self._actions else np.zeros((0, 4), np.float32),
-                "rgb_jpegs": np.array(self._rgb_jpegs, dtype=object),
-                "boom_rad": np.asarray(self._boom_rad, dtype=np.float32),
-                "contained_counts": np.asarray(self._contained_counts, dtype=np.int32),
+                "states": np.stack(kept_states, axis=0) if kept_states else np.zeros((0, 23), np.float32),
+                "actions": np.stack(kept_actions, axis=0) if kept_actions else np.zeros((0, 4), np.float32),
+                "rgb_jpegs": np.array(kept_jpegs, dtype=object),
+                "boom_rad": np.asarray(kept_boom, dtype=np.float32),
+                "contained_counts": np.asarray(kept_contained, dtype=np.int32),
                 "diagnostics": dict(result.diagnostics),
             }
         )
@@ -222,6 +371,22 @@ def parse_args() -> argparse.Namespace:
     )
     parser.add_argument("--teacher-lift-boom-threshold-rad", type=float, default=0.28)
     parser.add_argument("--teacher-stable-hold-s", type=float, default=0.50)
+    parser.add_argument(
+        "--cycles",
+        type=int,
+        default=2,
+        help="Scoop cycles per seed (default 2 = canonical frozen V6 env; >2 collects multi-scoop low-pile trips).",
+    )
+    parser.add_argument(
+        "--dagger-student-socket",
+        type=Path,
+        default=None,
+        help="Optional Unix socket of CPU ACT student server to run interactive HG-DAgger labeled by the RL teacher.",
+    )
+    parser.add_argument("--dagger-stall-step", type=int, default=90)
+    parser.add_argument("--dagger-entry-min-dx", type=float, default=1.15)
+    parser.add_argument("--dagger-late-stall-step", type=int, default=240)
+    parser.add_argument("--dagger-pre-takeover-keep", type=int, default=0)
     AppLauncher.add_app_launcher_args(parser)
     parser.set_defaults(headless=True, enable_cameras=True, device="cuda:0", livestream=0)
     return parser.parse_args()
@@ -234,6 +399,10 @@ def main() -> None:
         raise ValueError(
             f"Refusing to collect training demos on frozen eval seeds: {sorted(forbidden)}."
         )
+    if args.dagger_student_socket is not None and args.teacher_rl_run_dir is None:
+        raise ValueError("--dagger-student-socket requires --teacher-rl-run-dir as the labeling teacher.")
+    if int(args.cycles) < 2:
+        raise ValueError("--cycles must be >= 2.")
 
     from isaaclab.app import AppLauncher
 
@@ -241,12 +410,14 @@ def main() -> None:
     simulation_app = app_launcher.app
 
     exit_code = 0
+    student_conn: socket.socket | None = None
     try:
         import gymnasium as gym
         import torch
 
         from scripts.build_two_scoop_assets import audit_two_scoop_assets
         from wheel_loader_task import TWO_SCOOP_VISION_TASK_ID
+        import wheel_loader_task.hierarchical_transfer_planner as htp
         from wheel_loader_task.hierarchical_transfer_planner import (
             FixedPlannerConfig,
             FixedTransferPlanner,
@@ -262,8 +433,33 @@ def main() -> None:
         from wheel_loader_task.two_scoop_vision_env import (
             TWO_SCOOP_CAMERA_POSITION_M,
             TWO_SCOOP_CAMERA_QUATERNION_XYZW,
+            TwoScoopVisionEnv,
             TwoScoopVisionEnvCfg,
         )
+
+        multi_cycle_mode = int(args.cycles) > 2
+        if multi_cycle_mode:
+            from wheel_loader_task.two_scoop_transfer_contract import TripContract
+            from wheel_loader_task.wheel_loader_granular_multicycle_env import (
+                WheelLoaderGranularMultiCycleEnv,
+            )
+
+            def _multi_cycle_trip_contract(trip_index: int) -> TripContract:
+                if trip_index == 1:
+                    return TripContract(trip=1, min_loaded=6, min_delivered_same_id=5, max_residual=4)
+                return TripContract(trip=trip_index, min_loaded=4, min_delivered_same_id=2, max_residual=2)
+
+            htp.trip_contract = _multi_cycle_trip_contract
+
+            class _ContinuousVisionCollectEnv(TwoScoopVisionEnv):
+                supported_cycle_slots = tuple(range(1, max(12, int(args.cycles) + 2)))
+
+                def __init__(self, cfg, **kwargs):
+                    WheelLoaderGranularMultiCycleEnv.__init__(self, cfg, **kwargs)
+                    self._stable_delivery_steps = torch.zeros_like(self._delivered, dtype=torch.long)
+                    self.policy_camera = self.scene["policy_camera"]
+                    self._last_camera_frame = torch.full((self.num_envs,), -1, dtype=torch.long, device=self.device)
+                    self._camera_timestamp_s = torch.zeros(self.num_envs, dtype=torch.float32, device=self.device)
 
         rl_teacher_predict = None
         rl_teacher_ckpt_str: str | None = None
@@ -284,6 +480,30 @@ def main() -> None:
             print(
                 f"[collect] using Privileged RL teacher ckpt={rl_teacher_ckpt_str} "
                 f"action_repeat={rl_teacher_action_repeat}",
+                flush=True,
+            )
+
+        dagger_student_hello: dict[str, Any] | None = None
+        if args.dagger_student_socket is not None:
+            student_conn = socket.socket(socket.AF_UNIX, socket.SOCK_STREAM)
+            student_conn.settimeout(120.0)
+            student_conn.connect(str(args.dagger_student_socket.resolve()))
+            dagger_student_hello = ipc_request(student_conn, {"command": "hello"})
+            if dagger_student_hello.get("frozen_contract_sha256") != frozen_contract_sha256():
+                raise ValueError(
+                    "DAgger student checkpoint contract mismatch: "
+                    f"{dagger_student_hello.get('frozen_contract_sha256')} != {frozen_contract_sha256()}."
+                )
+            if str(dagger_student_hello.get("state_layout", STATE_LAYOUT_V1)) != args.state_layout:
+                raise ValueError(
+                    f"DAgger student state_layout={dagger_student_hello.get('state_layout')!r} "
+                    f"does not match collector --state-layout={args.state_layout!r}."
+                )
+            print(
+                f"[collect] interactive DAgger enabled: student_ckpt={dagger_student_hello['checkpoint_sha256'][:12]} "
+                f"mode={dagger_student_hello['mode']} cycles={args.cycles} "
+                f"stall_step={args.dagger_stall_step} entry_min_dx={args.dagger_entry_min_dx} "
+                f"late_stall_step={args.dagger_late_stall_step} keep_pre={args.dagger_pre_takeover_keep}",
                 flush=True,
             )
 
@@ -319,8 +539,14 @@ def main() -> None:
         cfg = TwoScoopVisionEnvCfg()
         cfg.seed = int(args.seeds[0])
         cfg.sim.device = args.device
-        env = gym.make(TWO_SCOOP_VISION_TASK_ID, cfg=cfg)
-        task = env.unwrapped
+        if multi_cycle_mode:
+            cfg.target_cycles = int(args.cycles)
+            cfg.episode_length_s = float(max(300.0, 95.0 * int(args.cycles)))
+            env = _ContinuousVisionCollectEnv(cfg=cfg)
+            task = env
+        else:
+            env = gym.make(TWO_SCOOP_VISION_TASK_ID, cfg=cfg)
+            task = env.unwrapped
 
         bucket_corners = torch.tensor(
             [
@@ -349,7 +575,10 @@ def main() -> None:
             t_seed = time.perf_counter()
             rng = np.random.default_rng(seed * 9973 + 17)
             if args.entry_jitter_m > 0.0:
-                if args.state_layout == STATE_LAYOUT_V2:
+                if args.dagger_student_socket is not None:
+                    # 50% exact canonical 7.56m entry (where entry-mouth hesitation occurs) + 50% jitter diversity.
+                    jitter = 0.0 if (seed % 2 == 0) else float(rng.uniform(-args.entry_jitter_m, args.entry_jitter_m))
+                elif args.state_layout == STATE_LAYOUT_V2:
                     # Continuous entry-distance diversity on non-multiples of 4 so pure
                     # odometry cannot memorize a single fixed stop distance without vision.
                     jitter = 0.0 if (seed % 4 == 0) else float(rng.uniform(-args.entry_jitter_m, args.entry_jitter_m))
@@ -358,7 +587,9 @@ def main() -> None:
             else:
                 jitter = 0.0
             planner_cfg = FixedPlannerConfig(
-                source_entry_cut_target_x_m=round(7.56 + jitter, 3)
+                source_entry_cut_target_x_m=round(7.56 + jitter, 3),
+                target_cycles=int(args.cycles),
+                episode_budget_s=float(cfg.episode_length_s),
             )
 
             preview_for_seed = (
@@ -366,22 +597,43 @@ def main() -> None:
                 if (args.preview_dir is not None and idx_s == 0)
                 else None
             )
+            dagger_provider: DAggerActionProvider | None = None
             if rl_teacher_predict is not None:
-                provider = PrivilegedRLActionProvider(
+                teacher_provider = PrivilegedRLActionProvider(
                     task,
                     rl_teacher_predict,
                     stable_hold_s=float(args.teacher_stable_hold_s),
                     action_repeat=rl_teacher_action_repeat,
                 )
-                inner_skill = LearnedScoopSkillAdapter(
-                    task,
-                    provider.act,
-                    skill_name=f"rl_teacher_{args.teacher_rl_run_dir.name}",
-                    observation_fn=provider.observe,
-                    policy_reset_fn=provider.reset,
-                    lift_boom_threshold_rad=float(args.teacher_lift_boom_threshold_rad),
-                    stable_hold_s=float(args.teacher_stable_hold_s),
-                )
+                if student_conn is not None:
+                    dagger_provider = DAggerActionProvider(
+                        task,
+                        teacher_provider,
+                        student_conn,
+                        entry_stall_step=int(args.dagger_stall_step),
+                        entry_min_dx_m=float(args.dagger_entry_min_dx),
+                        late_stall_step=int(args.dagger_late_stall_step),
+                        lift_boom_threshold_rad=float(args.teacher_lift_boom_threshold_rad),
+                    )
+                    inner_skill = LearnedScoopSkillAdapter(
+                        task,
+                        dagger_provider.act,
+                        skill_name=f"dagger_rl_{args.teacher_rl_run_dir.name}",
+                        observation_fn=dagger_provider.observe,
+                        policy_reset_fn=dagger_provider.reset,
+                        lift_boom_threshold_rad=float(args.teacher_lift_boom_threshold_rad),
+                        stable_hold_s=float(args.teacher_stable_hold_s),
+                    )
+                else:
+                    inner_skill = LearnedScoopSkillAdapter(
+                        task,
+                        teacher_provider.act,
+                        skill_name=f"rl_teacher_{args.teacher_rl_run_dir.name}",
+                        observation_fn=teacher_provider.observe,
+                        policy_reset_fn=teacher_provider.reset,
+                        lift_boom_threshold_rad=float(args.teacher_lift_boom_threshold_rad),
+                        stable_hold_s=float(args.teacher_stable_hold_s),
+                    )
             else:
                 inner_skill = ExpertScoopSkillAdapter(task, low_apron_entry=True)
             recorder = RecordingScoopSkillWrapper(
@@ -390,6 +642,8 @@ def main() -> None:
                 state_layout=args.state_layout,
                 jpeg_quality=args.jpeg_quality,
                 preview_dir=preview_for_seed,
+                dagger_provider=dagger_provider,
+                dagger_pre_takeover_keep=int(args.dagger_pre_takeover_keep),
             )
             planner = FixedTransferPlanner(
                 task,
@@ -451,17 +705,46 @@ def main() -> None:
                 if pre_reset_done.get(k):
                     safety_flags[k] = True
             safety_ok = not any(safety_flags.values())
-            episode_passed = bool(summary["passed"]) and safety_ok
             delivered_by_trip = {
                 int(rec["trip"]): int(len(rec["new_delivered_ids"]))
                 for rec in summary.get("trip_records", [])
             }
-            verdict_by_trip = {
-                int(v["trip"]): bool(v["passed"])
-                for v in summary.get("evaluation", {}).get("trip_verdicts", [])
-            }
+            if multi_cycle_mode:
+                verdict_by_trip = {}
+                for rec in summary.get("trip_records", []):
+                    t_idx = int(rec["trip"])
+                    c = htp.trip_contract(t_idx)
+                    loaded_n = len(rec.get("loaded_particle_ids", ()))
+                    same_deliv_n = len(rec.get("same_id_delivered_ids", ()))
+                    resid_n = int(rec.get("residual_count", 0))
+                    verdict_by_trip[t_idx] = bool(
+                        loaded_n >= c.min_loaded
+                        and same_deliv_n >= c.min_delivered_same_id
+                        and resid_n <= c.max_residual
+                    )
+                episode_passed = bool(
+                    str(summary.get("stage")) == "complete"
+                    and len(summary.get("trip_records", [])) >= int(args.cycles)
+                    and all(verdict_by_trip.get(t, False) for t in range(1, int(args.cycles) + 1))
+                    and safety_ok
+                )
+                total_unique_deliv = len(
+                    {
+                        int(pid)
+                        for r in summary.get("trip_records", [])
+                        for pid in r.get("new_delivered_ids", ())
+                    }
+                )
+            else:
+                episode_passed = bool(summary["passed"]) and safety_ok
+                verdict_by_trip = {
+                    int(v["trip"]): bool(v["passed"])
+                    for v in summary.get("evaluation", {}).get("trip_verdicts", [])
+                }
+                total_unique_deliv = int(summary["evaluation"]["total_unique_delivered"])
 
             kept = 0
+            takeovers_in_seed: list[str] = []
             for win in recorder.completed_windows:
                 trip = int(win["trip_index"])
                 trip_verified = bool(
@@ -482,24 +765,32 @@ def main() -> None:
                     boom_rad=win["boom_rad"],
                     contained_counts=win["contained_counts"],
                 )
-                existing_records.append(
-                    {
-                        "episode_index": episode_counter,
-                        "file": f"episodes/{ep_file}",
-                        "seed": seed,
-                        "trip_index": trip,
-                        "attempt_index": int(win["attempt_index"]),
-                        "frames": int(win["steps"]),
-                        "duration_s": round(float(win["duration_s"]), 3),
-                        "loaded_count": int(win["loaded_count"]),
-                        "delivered_count": int(delivered_by_trip.get(trip, 0)),
-                        "entry_jitter_m": round(jitter, 4),
-                        "cut_target_x_m": planner_cfg.source_entry_cut_target_x_m,
-                        "skill_name": win["skill_name"],
-                        "final_boom_rad": round(float(win["boom_rad"][-1]), 4),
-                        "max_contained": int(win["contained_counts"].max()),
-                    }
-                )
+                rec_entry = {
+                    "episode_index": episode_counter,
+                    "file": f"episodes/{ep_file}",
+                    "seed": seed,
+                    "trip_index": trip,
+                    "attempt_index": int(win["attempt_index"]),
+                    "frames": int(win["steps"]),
+                    "duration_s": round(float(win["duration_s"]), 3),
+                    "loaded_count": int(win["loaded_count"]),
+                    "delivered_count": int(delivered_by_trip.get(trip, 0)),
+                    "entry_jitter_m": round(jitter, 4),
+                    "cut_target_x_m": planner_cfg.source_entry_cut_target_x_m,
+                    "skill_name": win["skill_name"],
+                    "final_boom_rad": round(float(win["boom_rad"][-1]), 4),
+                    "max_contained": int(win["contained_counts"].max()),
+                }
+                if dagger_provider is not None:
+                    rec_entry["dagger_takeover_step"] = win["dagger_takeover_step"]
+                    rec_entry["dagger_takeover_reason"] = win["dagger_takeover_reason"]
+                    rec_entry["dagger_raw_steps"] = int(win["raw_steps"])
+                    rec_entry["dagger_trimmed_frames"] = int(win["dagger_trimmed_frames"])
+                    if win["dagger_takeover_step"] is not None:
+                        takeovers_in_seed.append(
+                            f"T{trip}:{win['dagger_takeover_reason']}@{win['dagger_takeover_step']}"
+                        )
+                existing_records.append(rec_entry)
                 episode_counter += 1
                 kept += 1
 
@@ -513,11 +804,15 @@ def main() -> None:
                 ),
                 "state_layout": args.state_layout,
                 "teacher_type": (
-                    "privileged_rl_teacher"
-                    if rl_teacher_predict is not None
-                    else "rule_expert"
+                    "privileged_rl_dagger"
+                    if dagger_provider is not None
+                    else ("privileged_rl_teacher" if rl_teacher_predict is not None else "rule_expert")
                 ),
                 "teacher_checkpoint": rl_teacher_ckpt_str,
+                "dagger_student_checkpoint_sha256": (
+                    dagger_student_hello["checkpoint_sha256"] if dagger_student_hello is not None else None
+                ),
+                "cycles_per_seed": int(args.cycles),
                 "task_id": TWO_SCOOP_VISION_TASK_ID,
                 "frozen_contract_sha256": frozen_contract_sha256(),
                 "frozen_contract": frozen_contract_dict(),
@@ -548,10 +843,11 @@ def main() -> None:
                 if not episode_passed
                 else ""
             )
+            takeover_info = f" takeovers={takeovers_in_seed}" if takeovers_in_seed else ""
             print(
-                f"[seed={seed}] passed={episode_passed} deliv={summary['evaluation']['total_unique_delivered']} "
+                f"[seed={seed}] passed={episode_passed} deliv={total_unique_deliv} "
                 f"kept_windows={kept} jitter={jitter:+.2f}m total_eps={len(existing_records)} "
-                f"wall={wall_s:.1f}s elapsed={time.perf_counter() - t_start_all:.1f}s{fail_info}",
+                f"wall={wall_s:.1f}s elapsed={time.perf_counter() - t_start_all:.1f}s{takeover_info}{fail_info}",
                 flush=True,
             )
 
@@ -560,6 +856,12 @@ def main() -> None:
         traceback.print_exc()
         exit_code = 1
     finally:
+        if student_conn is not None:
+            try:
+                ipc_request(student_conn, {"command": "shutdown"})
+            except Exception:
+                pass
+            student_conn.close()
         simulation_app.close()
     if exit_code != 0:
         sys.exit(exit_code)

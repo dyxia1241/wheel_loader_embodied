@@ -443,6 +443,232 @@ def denormalize_actions(actions, stats: dict[str, Any]):
     return actions * std + mean
 
 
+def should_trigger_dagger_takeover(
+    step_index: int,
+    *,
+    max_dx_local_m: float,
+    boom_rad: float,
+    entry_stall_step: int = 90,
+    entry_min_dx_m: float = 1.15,
+    late_stall_step: int = 240,
+    lift_boom_threshold_rad: float = 0.28,
+) -> str | None:
+    """Return takeover reason if the vision student stalled, else None."""
+    if step_index >= int(entry_stall_step) and float(max_dx_local_m) < float(entry_min_dx_m):
+        return "entry_stall"
+    if step_index >= int(late_stall_step) and float(boom_rad) < float(lift_boom_threshold_rad):
+        return "late_lift_stall"
+    return None
+
+
+def trim_dagger_stall_window(
+    total_steps: int,
+    takeover_step: int | None,
+    *,
+    pre_takeover_keep: int = 0,
+    post_takeover_skip: int = 0,
+    min_kept_frames: int = 0,
+) -> int:
+    """Return inclusive start frame index for chunk-coherent HG-DAgger recovery.
+
+    Strict HG-DAgger defaults to `pre_takeover_keep=0` so ACT chunks never train
+    on student-executed stall frames before teacher takeover. `post_takeover_skip`
+    can additionally skip the first action-repeat tick when teacher prev_action
+    carried over from the stalled student.
+    """
+    if takeover_step is None:
+        return 0
+    keep = max(0, int(pre_takeover_keep))
+    skip = max(0, int(post_takeover_skip))
+    start = max(0, int(takeover_step) - keep + skip)
+    if int(min_kept_frames) > 0 and int(total_steps) >= int(min_kept_frames):
+        start = min(start, int(total_steps) - int(min_kept_frames))
+    return min(start, max(0, int(total_steps)))
+
+
+def curate_hg_dagger_post_takeover_dataset(
+    source_dir: Path,
+    output_dir: Path,
+    *,
+    post_takeover_skip: int = 3,
+    min_kept_frames: int = 60,
+) -> dict[str, Any]:
+    """Curate a DAgger dataset to pure post-takeover teacher recovery trajectories.
+
+    Non-takeover episodes are symlinked verbatim; takeover episodes are sliced so
+    only frames at or after `(takeover_step - prior_trim + post_takeover_skip)`
+    remain, eliminating pre-takeover stall frames and `prev_action` carryover.
+    """
+    import os
+
+    src_dir = Path(source_dir).resolve()
+    output_dir = Path(output_dir).resolve()
+    episodes_out = output_dir / "episodes"
+    episodes_out.mkdir(parents=True, exist_ok=True)
+
+    manifest_path = src_dir / "manifest.json"
+    src_manifest = json.loads(manifest_path.read_text())
+    validate_manifest(src_manifest)
+
+    curated_episodes: list[dict[str, Any]] = []
+    trimmed_takeovers = 0
+    dropped_frames = 0
+
+    for ep in src_manifest["episodes"]:
+        src_ep_path = (src_dir / ep["file"]).resolve()
+        if not src_ep_path.exists():
+            raise FileNotFoundError(f"Missing source episode file: {src_ep_path}")
+        ep_name = Path(ep["file"]).name
+        dst_ep_path = episodes_out / ep_name
+        if dst_ep_path.exists() or dst_ep_path.is_symlink():
+            dst_ep_path.unlink()
+
+        entry = dict(ep)
+        tk_step = ep.get("dagger_takeover_step")
+        if tk_step is None:
+            os.symlink(src_ep_path, dst_ep_path)
+        else:
+            prior_trim = int(ep.get("dagger_trimmed_frames") or 0)
+            local_tk = max(0, int(tk_step) - prior_trim)
+            with np.load(src_ep_path, allow_pickle=True) as data:
+                total_local = int(data["action"].shape[0])
+                slice_start = trim_dagger_stall_window(
+                    total_local,
+                    local_tk,
+                    pre_takeover_keep=0,
+                    post_takeover_skip=int(post_takeover_skip),
+                    min_kept_frames=int(min_kept_frames),
+                )
+                sliced = {k: data[k][slice_start:] for k in data.files}
+            np.savez(dst_ep_path, **sliced)
+            new_frames = int(sliced["action"].shape[0])
+            dropped_frames += int(slice_start)
+            trimmed_takeovers += 1
+            entry["frames"] = new_frames
+            entry["dagger_trimmed_frames"] = prior_trim + int(slice_start)
+            entry["dagger_post_takeover_skip"] = int(post_takeover_skip)
+        curated_episodes.append(entry)
+
+    curated_manifest = dict(src_manifest)
+    curated_manifest["curated_from"] = {
+        "name": src_dir.name,
+        "dir": str(src_dir),
+        "manifest_sha256": sha256_file(manifest_path),
+        "post_takeover_skip": int(post_takeover_skip),
+        "trimmed_takeover_episodes": int(trimmed_takeovers),
+        "dropped_contaminated_frames": int(dropped_frames),
+    }
+    curated_manifest["total_episodes"] = len(curated_episodes)
+    curated_manifest["total_frames"] = int(sum(int(ep["frames"]) for ep in curated_episodes))
+    curated_manifest["episodes"] = curated_episodes
+    validate_manifest(curated_manifest)
+    (output_dir / "manifest.json").write_text(json.dumps(curated_manifest, indent=2) + "\n")
+    return curated_manifest
+
+
+def merge_demo_datasets(
+    source_dirs: list[Path],
+    output_dir: Path,
+    *,
+    allow_overlapping_seeds: bool = False,
+) -> dict[str, Any]:
+    """Merge multiple verified local-demo datasets into one manifest via symlinks."""
+    import os
+
+    if not source_dirs:
+        raise ValueError("source_dirs must be non-empty.")
+
+    output_dir = output_dir.resolve()
+    episodes_out = output_dir / "episodes"
+    episodes_out.mkdir(parents=True, exist_ok=True)
+
+    merged_episodes: list[dict[str, Any]] = []
+    processed_seeds: set[int] = set()
+    seen_seeds: set[int] = set()
+    sources_meta: list[dict[str, Any]] = []
+    base_manifest: dict[str, Any] | None = None
+
+    for src_idx, raw_dir in enumerate(source_dirs):
+        src_dir = Path(raw_dir).resolve()
+        manifest_path = src_dir / "manifest.json"
+        manifest = json.loads(manifest_path.read_text())
+        validate_manifest(manifest)
+
+        if base_manifest is None:
+            base_manifest = manifest
+        else:
+            for key in ("schema", "state_layout", "frozen_contract_sha256", "state_dim", "action_dim"):
+                if manifest.get(key) != base_manifest.get(key):
+                    raise ValueError(
+                        f"Incompatible {key} across demo datasets: "
+                        f"{manifest.get(key)!r} vs {base_manifest.get(key)!r}."
+                    )
+
+        src_seeds = {int(ep["seed"]) for ep in manifest["episodes"]}
+        overlap = seen_seeds.intersection(src_seeds)
+        if overlap and not allow_overlapping_seeds:
+            raise ValueError(
+                f"Overlapping parent seeds across merged datasets: {sorted(overlap)}."
+            )
+        seen_seeds.update(src_seeds)
+        processed_seeds.update(int(s) for s in manifest.get("processed_seeds", src_seeds))
+
+        for ep in manifest["episodes"]:
+            src_ep_path = (src_dir / ep["file"]).resolve()
+            if not src_ep_path.exists():
+                raise FileNotFoundError(f"Missing source episode file: {src_ep_path}")
+            new_idx = len(merged_episodes)
+            ep_name = (
+                f"ep_{new_idx:04d}_s{src_idx}_seed{int(ep['seed'])}"
+                f"_trip{int(ep.get('trip_index', 1))}_att{int(ep.get('attempt_index', 1))}.npz"
+            )
+            dst_ep_path = episodes_out / ep_name
+            if dst_ep_path.exists() or dst_ep_path.is_symlink():
+                dst_ep_path.unlink()
+            os.symlink(src_ep_path, dst_ep_path)
+
+            entry = dict(ep)
+            entry["episode_index"] = new_idx
+            entry["file"] = f"episodes/{ep_name}"
+            entry["source_dataset"] = src_dir.name
+            merged_episodes.append(entry)
+
+        sources_meta.append(
+            {
+                "name": src_dir.name,
+                "dir": str(src_dir),
+                "manifest_sha256": sha256_file(manifest_path),
+                "teacher_type": manifest.get("teacher_type"),
+                "episodes": len(manifest["episodes"]),
+                "frames": int(sum(int(ep["frames"]) for ep in manifest["episodes"])),
+                "seeds": sorted(src_seeds),
+            }
+        )
+
+    assert base_manifest is not None
+    merged_manifest = {
+        "schema": base_manifest["schema"],
+        "state_layout": base_manifest["state_layout"],
+        "teacher_type": "privileged_rl_teacher_plus_dagger",
+        "teacher_checkpoint": base_manifest.get("teacher_checkpoint"),
+        "task_id": base_manifest.get("task_id"),
+        "frozen_contract_sha256": base_manifest["frozen_contract_sha256"],
+        "frozen_contract": base_manifest.get("frozen_contract"),
+        "action_ranges": base_manifest.get("action_ranges"),
+        "camera": base_manifest.get("camera"),
+        "state_dim": base_manifest["state_dim"],
+        "action_dim": base_manifest["action_dim"],
+        "sources": sources_meta,
+        "processed_seeds": sorted(processed_seeds),
+        "total_episodes": len(merged_episodes),
+        "total_frames": int(sum(int(ep["frames"]) for ep in merged_episodes)),
+        "episodes": merged_episodes,
+    }
+    validate_manifest(merged_manifest)
+    (output_dir / "manifest.json").write_text(json.dumps(merged_manifest, indent=2) + "\n")
+    return merged_manifest
+
+
 __all__ = [
     "ACTION_DIM",
     "DEFAULT_POLICY_CONFIG",
@@ -464,11 +690,15 @@ __all__ = [
     "build_parent_seed_splits",
     "canonical_sha256",
     "compute_train_only_normalization",
+    "curate_hg_dagger_post_takeover_dataset",
     "decode_rgb_jpeg",
     "denormalize_actions",
     "make_policy_config",
     "manifest_state_layout",
+    "merge_demo_datasets",
     "normalize_actions",
     "sha256_file",
+    "should_trigger_dagger_takeover",
+    "trim_dagger_stall_window",
     "validate_manifest",
 ]
