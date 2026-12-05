@@ -15,6 +15,13 @@ import torch
 from isaaclab.utils.math import quat_apply
 
 from .gravity_feed_layout import FEED_ZONE_X_RANGE, PICKUP_ZONE_X_RANGE
+from .transfer_apron_layout import (
+    CHEEK_CHANNEL_WIDTH_M,
+    CHEEK_OUTER_WIDTH_M,
+    CHEEK_SIDE_PITCH_DEG,
+    CHEEK_START_X_M,
+    STEEPER_SURFACE_SEGMENTS,
+)
 from .two_scoop_transfer_contract import PARTICLE_COUNT
 
 # Front lower cutting edge of the V5/V6 bucket blade in bucket-link local frame
@@ -27,6 +34,12 @@ BUCKET_LIP_LOCAL_XYZ = (
     0.0,
     -0.23 + 0.40 * _SIN_PLATE - 0.04 * _COS_PLATE,
 )
+BUCKET_BLADE_POINTS_LOCAL = (
+    (BUCKET_LIP_LOCAL_XYZ[0], -1.40, BUCKET_LIP_LOCAL_XYZ[2]),
+    BUCKET_LIP_LOCAL_XYZ,
+    (BUCKET_LIP_LOCAL_XYZ[0], 1.40, BUCKET_LIP_LOCAL_XYZ[2]),
+)
+_TAN_CHEEK_PITCH = math.tan(math.radians(CHEEK_SIDE_PITCH_DEG))
 
 # Exact observation layout (42-D, all bounded & scale-normalized):
 #   [0:19]  deployable robot proprioception (exact raw_state[:, 3:22])
@@ -118,6 +131,46 @@ def compute_bucket_lip_local(task: Any) -> torch.Tensor:
         BUCKET_LIP_LOCAL_XYZ, dtype=bucket_pos_local.dtype, device=bucket_pos_local.device
     ).unsqueeze(0).expand(bucket_pos_local.shape[0], -1)
     return bucket_pos_local + quat_apply(bucket_quat, lip_offset)
+
+
+def apron_support_height_torch(x: torch.Tensor, y: torch.Tensor) -> torch.Tensor:
+    """Vectorized exact top-surface height of the frozen V6 4/14/24 deg cheeked apron."""
+    z = torch.zeros_like(x)
+    abs_y = torch.abs(y)
+    in_corridor = abs_y <= (CHEEK_OUTER_WIDTH_M / 2.0)
+    in_x_span = torch.zeros_like(in_corridor)
+    for (x0, z0), (x1, z1) in STEEPER_SURFACE_SEGMENTS:
+        seg_mask = (x >= x0) & (x <= x1) & in_corridor
+        seg_z = z0 + (z1 - z0) * ((x - x0) / (x1 - x0))
+        z = torch.where(seg_mask, seg_z, z)
+        in_x_span = in_x_span | seg_mask
+    lateral = torch.clamp(abs_y - (CHEEK_CHANNEL_WIDTH_M / 2.0), min=0.0)
+    cheek_rise = torch.where(
+        in_x_span & (x >= CHEEK_START_X_M),
+        _TAN_CHEEK_PITCH * lateral,
+        torch.zeros_like(z),
+    )
+    return z + cheek_rise
+
+
+def compute_bucket_blade_clearance_m(task: Any) -> torch.Tensor:
+    """Return minimum vertical clearance ``[B]`` across left/center/right cutting edge."""
+    data = task.loader.data
+    bucket_pos_local = (
+        data.body_pos_w.torch[:, task.bucket_body_id] - task.scene.env_origins
+    )
+    bucket_quat = data.body_quat_w.torch[:, task.bucket_body_id]
+    pts_local = torch.tensor(
+        BUCKET_BLADE_POINTS_LOCAL,
+        dtype=bucket_pos_local.dtype,
+        device=bucket_pos_local.device,
+    )  # [3, 3]
+    b = bucket_pos_local.shape[0]
+    quat_exp = bucket_quat.unsqueeze(1).expand(b, 3, 4).reshape(b * 3, 4)
+    pts_exp = pts_local.unsqueeze(0).expand(b, 3, 3).reshape(b * 3, 3)
+    blade_world = bucket_pos_local.unsqueeze(1) + quat_apply(quat_exp, pts_exp).reshape(b, 3, 3)
+    support_z = apron_support_height_torch(blade_world[..., 0], blade_world[..., 1])
+    return (blade_world[..., 2] - support_z).amin(dim=-1)
 
 
 def compute_current_wheel_material_clearance(task: Any) -> torch.Tensor:
@@ -400,13 +453,16 @@ def extract_privileged_obs_from_task(
 
 
 __all__ = [
+    "BUCKET_BLADE_POINTS_LOCAL",
     "BUCKET_LIP_LOCAL_XYZ",
     "ENTRY_BOOM_REF_RAD",
     "HANDOFF_BOOM_RAD",
     "PRIVILEGED_OBS_DIM",
     "VectorizedEntryOdometry",
+    "apron_support_height_torch",
     "build_privileged_local_scoop_obs",
     "compute_active_pile_stats",
+    "compute_bucket_blade_clearance_m",
     "compute_bucket_lip_local",
     "compute_current_wheel_material_clearance",
     "extract_privileged_obs_from_task",

@@ -1,0 +1,12 @@
+{
+  "schema": "wheel_loader_two_scoop_act_server_v1",
+  "passed": true,
+  "checkpoint_sha256": "586d9db86a6ce6353997eb55388964c7f272b18170cc2e9c0a253118516debfe",
+  "mode": "rgb_and_robot_state",
+  "requests": 2378,
+  "device": "cpu",
+  "privileged_features_received": false,
+  "latency_median_ms": 1.072,
+  "latency_p95_ms": 20.287,
+  "shutdown_requested": true
+}

@@ -310,6 +310,42 @@ class TwoScoopActTests(unittest.TestCase):
             with self.assertRaises(ValueError):
                 merge_demo_datasets([d1, d1], root / "dup_merged")
 
+    def test_action_clamp_train_bounds_enforces_train_support_without_leakage(self) -> None:
+        import torch
+
+        with tempfile.TemporaryDirectory() as tmp:
+            tmp_path = Path(tmp)
+            manifest = _make_synthetic_dataset(tmp_path, [100, 101, 102, 103, 104, 105, 106, 107], frames_per_ep=12)
+            splits = build_parent_seed_splits(manifest, val_seed_count=2, test_seed_count=2, split_seed=2026)
+
+            # Inject extreme actions ONLY in validation episodes; train bounds must ignore them.
+            for idx in splits["episodes"]["validation"]:
+                p = tmp_path / manifest["episodes"][idx]["file"]
+                z = np.load(p, allow_pickle=True)
+                ac = z["action"].copy()
+                ac[0] = np.array([-0.99, -0.99, -0.99, 0.99], dtype=np.float32)
+                np.savez(p, state=z["state"], action=ac, rgb_jpeg=z["rgb_jpeg"])
+
+            stats_unclamped = compute_train_only_normalization(
+                tmp_path, manifest, splits["episodes"]["train"], action_clamp_train_bounds=False
+            )
+            stats_clamped = compute_train_only_normalization(
+                tmp_path, manifest, splits["episodes"]["train"], action_clamp_train_bounds=True
+            )
+            self.assertFalse(stats_unclamped["action"].get("clamp_to_train_bounds", False))
+            self.assertTrue(stats_clamped["action"]["clamp_to_train_bounds"])
+
+            extreme_norm = torch.tensor([[-10.0, 10.0, -10.0, 10.0]], dtype=torch.float32)
+            raw_unclamped = denormalize_actions(extreme_norm, stats_unclamped)[0]
+            raw_clamped = denormalize_actions(extreme_norm, stats_clamped)[0]
+            train_min = torch.tensor(stats_clamped["action"]["min"], dtype=torch.float32)
+            train_max = torch.tensor(stats_clamped["action"]["max"], dtype=torch.float32)
+
+            self.assertTrue(bool((raw_unclamped < train_min).any() or (raw_unclamped > train_max).any()))
+            self.assertTrue(torch.allclose(raw_clamped, torch.tensor([train_min[0], train_max[1], train_min[2], train_max[3]])))
+            self.assertGreater(float(train_min[2]), -0.90)
+            self.assertLess(float(train_max[3]), 0.90)
+
 
 if __name__ == "__main__":
     unittest.main()

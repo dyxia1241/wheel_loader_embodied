@@ -14,11 +14,12 @@ from collections.abc import Sequence
 import torch
 from isaaclab.utils.math import quat_from_euler_xyz
 
-from .transfer_apron_layout import support_height
 from .two_scoop_local_rl_env_cfg import TwoScoopLocalRLEnvCfg
 from .two_scoop_local_rl_obs import (
     VectorizedEntryOdometry,
+    apron_support_height_torch,
     compute_active_pile_stats,
+    compute_bucket_blade_clearance_m,
     compute_bucket_lip_local,
     extract_privileged_obs_from_task,
     front_heading_yaw_from_quat,
@@ -47,6 +48,7 @@ class TwoScoopLocalRLEnv(WheelLoaderGranularMultiCycleEnv):
         )
         self._entry_odom = VectorizedEntryOdometry(self.num_envs, self.device)
         self._rl_prev_action = torch.zeros((self.num_envs, 4), dtype=torch.float32, device=self.device)
+        self._rl_raw_action = torch.zeros((self.num_envs, 4), dtype=torch.float32, device=self.device)
         self._rl_required_loaded = torch.full((self.num_envs,), 6, dtype=torch.long, device=self.device)
         self._rl_lift_gate = torch.full((self.num_envs,), 18, dtype=torch.long, device=self.device)
         self._rl_start_pile_count = torch.full((self.num_envs,), 160, dtype=torch.long, device=self.device)
@@ -67,7 +69,11 @@ class TwoScoopLocalRLEnv(WheelLoaderGranularMultiCycleEnv):
         self._rl_last_bucket_rad = torch.zeros((self.num_envs,), dtype=torch.float32, device=self.device)
         self._rl_last_act_wheel = torch.zeros((self.num_envs,), dtype=torch.float32, device=self.device)
         self._rl_last_act_steer = torch.zeros((self.num_envs,), dtype=torch.float32, device=self.device)
+        self._rl_last_act_boom = torch.zeros((self.num_envs,), dtype=torch.float32, device=self.device)
         self._rl_last_act_bucket = torch.zeros((self.num_envs,), dtype=torch.float32, device=self.device)
+        self._rl_min_lip_clear = torch.ones((self.num_envs,), dtype=torch.float32, device=self.device)
+        self._rl_scrape_steps = torch.zeros((self.num_envs,), dtype=torch.long, device=self.device)
+        self._rl_ep_steps = torch.zeros((self.num_envs,), dtype=torch.long, device=self.device)
         self._rl_ep_return = torch.zeros((self.num_envs,), dtype=torch.float32, device=self.device)
         self._rl_last_aux: dict[str, torch.Tensor] = {}
         self._win_succ: deque[float] = deque(maxlen=64)
@@ -81,9 +87,13 @@ class TwoScoopLocalRLEnv(WheelLoaderGranularMultiCycleEnv):
         self._win_boom: deque[float] = deque(maxlen=64)
         self._win_bkt: deque[float] = deque(maxlen=64)
         self._win_act_whl: deque[float] = deque(maxlen=64)
+        self._win_act_bm: deque[float] = deque(maxlen=64)
         self._win_act_bkt: deque[float] = deque(maxlen=64)
+        self._win_min_lip_clr: deque[float] = deque(maxlen=64)
+        self._win_scrape_frac: deque[float] = deque(maxlen=64)
         self._win_full_succ: deque[float] = deque(maxlen=64)
         self._win_dep_succ: deque[float] = deque(maxlen=64)
+        self._win_heavy_succ: deque[float] = deque(maxlen=64)
 
         # Precompute neat non-overlapping parking grid inside the receiver hopper
         # for already-delivered stones during Trip-2/Trip-3 depleted resets.
@@ -164,18 +174,28 @@ class TwoScoopLocalRLEnv(WheelLoaderGranularMultiCycleEnv):
         self._settled_pile_poses = settled
 
     def _pre_physics_step(self, actions: torch.Tensor) -> None:
-        # Align local scoop policy action envelope 1:1 with FixedTransferPlanner transport carry
-        # posture (boom <= +0.42 rad; Trip 1 bucket >= -0.82 rad, Trip 2+ bucket >= -0.45 rad)
-        # so handoff to REVERSE_CLEAR has zero hydraulic snap on BOTH Trip 1 and Trip 2+.
-        aligned = actions.clone().clamp(-1.0, 1.0)
-        aligned[:, 2] = aligned[:, 2].clamp(max=float(self.cfg.policy_max_boom_action))
+        # Enforce the clean physical local-scoop action envelope (unified across all trips):
+        #   boom in [policy_min_boom_action, policy_max_boom_action] -> [-0.121, +0.420] rad
+        #   bucket in [policy_min_bucket_action, policy_max_bucket_action] -> [-0.820, +0.481] rad
+        # eliminating mechanical floor-slam (-0.170 rad) and full-dump nose-stabbing (+1.300 rad).
+        raw = actions.clone().clamp(-1.0, 1.0)
+        self._rl_raw_action[:] = raw
+        aligned = raw.clone()
+        max_steer = float(self.cfg.policy_max_abs_steer_action)
+        aligned[:, 1] = aligned[:, 1].clamp(min=-max_steer, max=max_steer)
+        aligned[:, 2] = aligned[:, 2].clamp(
+            min=float(self.cfg.policy_min_boom_action),
+            max=float(self.cfg.policy_max_boom_action),
+        )
         later_trip = self._rl_required_loaded < 6
         min_bkt_act = torch.where(
             later_trip,
             torch.full_like(aligned[:, 3], float(self.cfg.policy_min_bucket_action_later)),
             torch.full_like(aligned[:, 3], float(self.cfg.policy_min_bucket_action)),
         )
-        aligned[:, 3] = torch.maximum(aligned[:, 3], min_bkt_act)
+        aligned[:, 3] = torch.maximum(aligned[:, 3], min_bkt_act).clamp(
+            max=float(self.cfg.policy_max_bucket_action)
+        )
         # Lock actuator limits to the exact EXECUTE_SCOOP_SKILL hydraulic mode (phase 2).
         self._expert_phase.fill_(2)
         super()._pre_physics_step(aligned)
@@ -202,11 +222,18 @@ class TwoScoopLocalRLEnv(WheelLoaderGranularMultiCycleEnv):
                 self._win_boom.append(float(self._rl_last_boom_rad[idx].item()))
                 self._win_bkt.append(float(self._rl_last_bucket_rad[idx].item()))
                 self._win_act_whl.append(float(self._rl_last_act_wheel[idx].item()))
+                self._win_act_bm.append(float(self._rl_last_act_boom[idx].item()))
                 self._win_act_bkt.append(float(self._rl_last_act_bucket[idx].item()))
-                if int(self._rl_scenario_tier[idx].item()) == 0:
+                self._win_min_lip_clr.append(float(self._rl_min_lip_clear[idx].item()))
+                ep_n = max(1, int(self._rl_ep_steps[idx].item()))
+                self._win_scrape_frac.append(float(self._rl_scrape_steps[idx].item()) / float(ep_n))
+                tier_i = int(self._rl_scenario_tier[idx].item())
+                if tier_i == 0:
                     self._win_full_succ.append(s)
                 else:
                     self._win_dep_succ.append(s)
+                    if tier_i == 2:
+                        self._win_heavy_succ.append(s)
             log = self.extras.setdefault("log", {})
             log["LocalRL/success_rate"] = sum(self._win_succ) / max(1, len(self._win_succ))
             log["LocalRL/unsafe_handoff_rate"] = sum(self._win_unsafe) / max(1, len(self._win_unsafe))
@@ -219,11 +246,16 @@ class TwoScoopLocalRLEnv(WheelLoaderGranularMultiCycleEnv):
             log["LocalRL/final_boom_rad"] = sum(self._win_boom) / max(1, len(self._win_boom))
             log["LocalRL/final_bucket_rad"] = sum(self._win_bkt) / max(1, len(self._win_bkt))
             log["LocalRL/final_act_wheel"] = sum(self._win_act_whl) / max(1, len(self._win_act_whl))
+            log["LocalRL/final_act_boom"] = sum(self._win_act_bm) / max(1, len(self._win_act_bm))
             log["LocalRL/final_act_bucket"] = sum(self._win_act_bkt) / max(1, len(self._win_act_bkt))
+            log["LocalRL/min_lip_clear_m"] = sum(self._win_min_lip_clr) / max(1, len(self._win_min_lip_clr))
+            log["LocalRL/lip_scrape_rate"] = sum(self._win_scrape_frac) / max(1, len(self._win_scrape_frac))
             if self._win_full_succ:
                 log["LocalRL/success_full_pile"] = sum(self._win_full_succ) / len(self._win_full_succ)
             if self._win_dep_succ:
                 log["LocalRL/success_depleted_pile"] = sum(self._win_dep_succ) / len(self._win_dep_succ)
+            if self._win_heavy_succ:
+                log["LocalRL/success_heavy_depleted"] = sum(self._win_heavy_succ) / len(self._win_heavy_succ)
 
         super()._reset_idx(env_ids)
         if not self._rl_initialized or self._settled_pile_poses is None or len(env_ids) == 0:
@@ -331,18 +363,16 @@ class TwoScoopLocalRLEnv(WheelLoaderGranularMultiCycleEnv):
 
         over_apron = est_lip_x >= 5.65
         if torch.any(over_apron):
-            min_boom_req = torch.full_like(boom, float(self.cfg.entry_boom_nominal_rad))
-            for i in torch.nonzero(over_apron, as_tuple=False).flatten().tolist():
-                lx = float(est_lip_x[i].item())
-                ly = float(est_lip_y[i].item())
-                az = max(
-                    support_height(lx, ly, steeper=True, side_cheeks=True),
-                    support_height(lx, ly - 1.35, steeper=True, side_cheeks=True),
-                    support_height(lx, ly + 1.35, steeper=True, side_cheeks=True),
-                )
-                # Each +0.01 rad boom lifts cutting edge ~0.030 m; add +0.025 m clearance above steel slab.
-                min_boom_req[i] = float(self.cfg.entry_boom_nominal_rad) + max(0.0, az + 0.025) / 2.8
-            boom = torch.maximum(boom, min_boom_req)
+            az_center = apron_support_height_torch(est_lip_x, est_lip_y)
+            az_left = apron_support_height_torch(est_lip_x, est_lip_y - 1.35)
+            az_right = apron_support_height_torch(est_lip_x, est_lip_y + 1.35)
+            az = torch.maximum(az_center, torch.maximum(az_left, az_right))
+            # Measured kinematics at (boom=-0.112, bucket=+0.415): lipZ=+0.142 m, dlipZ/dboom=+4.5 m/rad.
+            # Spawn with ~+6..+11 cm clearance above the rising 4/14/24 deg apron slab.
+            min_boom_req = float(self.cfg.entry_boom_nominal_rad) + torch.clamp(
+                (az + 0.06 - 0.142) / 4.5, min=0.0
+            )
+            boom = torch.where(over_apron, torch.maximum(boom, min_boom_req), boom)
 
         root_pose = self.loader.data.default_root_pose.torch[env_ids].clone()
         root_pose[:, 0] = self.scene.env_origins[env_ids, 0] + target_root_x
@@ -379,6 +409,7 @@ class TwoScoopLocalRLEnv(WheelLoaderGranularMultiCycleEnv):
         self.actions[env_ids] = init_action
         self.previous_actions[env_ids] = init_action
         self._rl_prev_action[env_ids] = init_action
+        self._rl_raw_action[env_ids] = init_action
         self.wheel_targets[env_ids] = 0.0
         self.position_targets[env_ids] = joint_pos[:, self.position_joint_ids]
         self._expert_phase[env_ids] = 2
@@ -391,6 +422,9 @@ class TwoScoopLocalRLEnv(WheelLoaderGranularMultiCycleEnv):
         self._rl_unsafe_handoff[env_ids] = False
         self._rl_safety_failed[env_ids] = False
         self._rl_last_x_gap[env_ids] = 3.0
+        self._rl_min_lip_clear[env_ids] = 1.0
+        self._rl_scrape_steps[env_ids] = 0
+        self._rl_ep_steps[env_ids] = 0
         self._rl_ep_return[env_ids] = 0.0
         self._wheel_material_contact_violation[env_ids] = False
         self._hopper_safety_violation[env_ids] = False
@@ -418,10 +452,12 @@ class TwoScoopLocalRLEnv(WheelLoaderGranularMultiCycleEnv):
         )
         target_y = pstats["front_y"]
         self._rl_prev_lip_dist[env_ids] = torch.hypot(target_x - est_lip_x, target_y - est_lip_y)
+        curl_span_first = max(0.40, 0.40 - (float(self.cfg.handoff_clean_bucket_rad) - 0.08))
+        curl_span_later = max(0.40, 0.40 - (float(self.cfg.handoff_clean_bucket_rad_later) - 0.08))
         curl_span_init = torch.where(
             self._rl_required_loaded[env_ids] < 6,
-            torch.full_like(target_root_x, 0.83),
-            torch.full_like(target_root_x, 1.20),
+            torch.full_like(target_root_x, curl_span_later),
+            torch.full_like(target_root_x, curl_span_first),
         )
         self._rl_prev_curl_prog[env_ids] = torch.clamp(
             (0.40 - joint_pos[:, self.bucket_joint_ids[0]]) / curl_span_init, 0.0, 1.0
@@ -476,12 +512,24 @@ class TwoScoopLocalRLEnv(WheelLoaderGranularMultiCycleEnv):
         x_gap = aux["front_wheel_x_gap_m"]
         root_x = aux["root_local"][:, 0]
         root_vx_local = self.loader.data.root_lin_vel_w.torch[:, 0]
+        lip_clearance_m = compute_bucket_blade_clearance_m(self)
+        aux["lip_clearance_m"] = lip_clearance_m
+        aux["root_vx_local"] = root_vx_local
+        low_boom_mask = aux["boom_rad"] < 0.15
+        self._rl_min_lip_clear[:] = torch.where(
+            low_boom_mask,
+            torch.minimum(self._rl_min_lip_clear, lip_clearance_m),
+            self._rl_min_lip_clear,
+        )
+        self._rl_scrape_steps += (low_boom_mask & (lip_clearance_m < 0.005)).long()
+        self._rl_ep_steps += 1
         self._rl_last_x_gap[:] = x_gap
         self._rl_last_root_x[:] = root_x
         self._rl_last_boom_rad[:] = aux["boom_rad"]
         self._rl_last_bucket_rad[:] = aux["bucket_rad"]
         self._rl_last_act_wheel[:] = self.actions[:, 0]
         self._rl_last_act_steer[:] = self.actions[:, 1]
+        self._rl_last_act_boom[:] = self.actions[:, 2]
         self._rl_last_act_bucket[:] = self.actions[:, 3]
         later_trip = self._rl_required_loaded < 6
         clean_bkt_rad = torch.where(
@@ -506,6 +554,7 @@ class TwoScoopLocalRLEnv(WheelLoaderGranularMultiCycleEnv):
             & (aux["boom_rad"] <= float(self.cfg.handoff_max_boom_rad))
             & (self.actions[:, 0] <= float(self.cfg.handoff_max_wheel_cmd))
             & (torch.abs(self.actions[:, 1]) <= float(self.cfg.handoff_max_steer_cmd))
+            & (self.actions[:, 2] >= float(self.cfg.handoff_min_boom_cmd))
             & (self.actions[:, 2] <= float(self.cfg.handoff_max_boom_cmd))
             & (self.actions[:, 3] <= max_bkt_cmd)
             & (root_vx_local <= float(self.cfg.handoff_max_forward_vx_m_s))
@@ -591,11 +640,7 @@ class TwoScoopLocalRLEnv(WheelLoaderGranularMultiCycleEnv):
         )
         target_y = pstats["front_y"]
         lip_dist = torch.hypot(target_x - lip_local[:, 0], target_y - lip_local[:, 1])
-        approach_curl_thresh = torch.where(
-            later_trip,
-            torch.full_like(bucket_rad, -0.30),
-            torch.full_like(bucket_rad, -0.45),
-        )
+        approach_curl_thresh = clean_bkt_rad + 0.27
         approach_active = (
             (self._rl_max_contained < self._rl_lift_gate)
             | ((bucket_rad > approach_curl_thresh) & (root_x < float(self.cfg.handoff_min_root_x_m) + 0.65))
@@ -604,9 +649,31 @@ class TwoScoopLocalRLEnv(WheelLoaderGranularMultiCycleEnv):
         r_approach = float(self.cfg.rew_approach_scale) * delta_dist * approach_active
         empty_retreat = (self._rl_max_contained == 0) & (dx_local < -0.10)
         r_empty_retreat = float(self.cfg.rew_empty_retreat_step) * empty_retreat.float()
-        empty_bad_bkt = (self._rl_max_contained == 0) & (bucket_rad > 0.65)
+        empty_bad_bkt = (self._rl_max_contained == 0) & (bucket_rad > 0.50)
         r_empty_bad_bkt = float(self.cfg.rew_empty_bad_bucket_step) * empty_bad_bkt.float()
         self._rl_prev_lip_dist[:] = lip_dist
+
+        # High-margin apron-skimming shaping: keep cutting edge >= +2.5 cm above floor/apron/cheeks
+        # during approach & insertion and immediately penalize wedge-stalling into the ramp lip.
+        lip_clearance_m = aux["lip_clearance_m"]
+        root_vx_local = aux["root_vx_local"]
+        low_boom = boom_rad < 0.15
+        scrape_excess = torch.clamp(
+            (float(self.cfg.lip_clearance_warn_m) - lip_clearance_m) / 0.050,
+            0.0,
+            2.0,
+        )
+        r_lip_scrape = float(self.cfg.rew_lip_scrape_scale) * scrape_excess * low_boom.float()
+        wedge_stall = (
+            low_boom
+            & (self.actions[:, 0] > 0.30)
+            & (lip_clearance_m < 0.030)
+            & (root_vx_local < 0.12)
+            & (contained < 12)
+        )
+        r_wedge_stall = float(self.cfg.rew_wedge_stall_step) * wedge_stall.float()
+        env_overshoot = ((self._rl_raw_action - self.actions) ** 2).sum(dim=-1)
+        r_envelope = float(self.cfg.rew_envelope_overshoot) * env_overshoot
 
         # 2. Clean sweet-spot bucket fill shaping + anti-overheap + zero-spill carry penalty.
         cap = int(self.cfg.fill_highwater_cap)
@@ -649,12 +716,8 @@ class TwoScoopLocalRLEnv(WheelLoaderGranularMultiCycleEnv):
         lift_unlocked = has_load.float()
         fill_scale = torch.clamp(contained.float() / 24.0, 0.45, 1.35)
 
-        # Saturate curl_prog at trip-specific carry target (-0.80 rad Trip 1, -0.43 rad Trip 2+).
-        curl_span = torch.where(
-            later_trip,
-            torch.full_like(bucket_rad, 0.83),
-            torch.full_like(bucket_rad, 1.20),
-        )
+        # Saturate curl_prog at the configured carry target (-0.80 rad unified across trips).
+        curl_span = torch.clamp(0.40 - (clean_bkt_rad - 0.08), min=0.40)
         curl_prog = torch.clamp((0.40 - bucket_rad) / curl_span, 0.0, 1.0)
         x_gap = aux["front_wheel_x_gap_m"]
         min_stage_x = float(self.cfg.handoff_min_root_x_m) + 0.30
@@ -682,11 +745,7 @@ class TwoScoopLocalRLEnv(WheelLoaderGranularMultiCycleEnv):
             * lift_unlocked
             * fill_scale
         )
-        curled_thresh = torch.where(
-            later_trip,
-            torch.full_like(bucket_rad, -0.35),
-            torch.full_like(bucket_rad, -0.45),
-        )
+        curled_thresh = clean_bkt_rad + 0.27
         curled_enough = (bucket_rad <= curled_thresh) & has_load & (max_dx_local >= 1.00)
         r_retract = (
             float(self.cfg.rew_retract_progress)
@@ -739,10 +798,13 @@ class TwoScoopLocalRLEnv(WheelLoaderGranularMultiCycleEnv):
         bad_bkt_cmd = (self.actions[:, 3] - max_bkt_cmd).clamp_min(0.0)
         bad_whl_cmd = (self.actions[:, 0] - float(self.cfg.handoff_max_wheel_cmd)).clamp_min(0.0)
         bad_str_cmd = (torch.abs(self.actions[:, 1]) - float(self.cfg.handoff_max_steer_cmd)).clamp_min(0.0)
-        # Prevent boom overshoot above transport_boom_rad (0.42 rad, a[2]=0.44) so REVERSE_CLEAR never slams boom down.
-        bad_boom_cmd = (self.actions[:, 2] - 0.48).clamp_min(0.0) * (
-            boom_rad >= 0.20
-        ).float()
+        # Prevent both boom overshoot above transport_boom_rad (+0.42 rad) AND downward boom-dip
+        # commands (< handoff_min_boom_cmd) near handoff so REVERSE_CLEAR never dips the boom.
+        min_carry_boom_cmd = float(self.cfg.handoff_min_boom_cmd) + 0.02
+        bad_boom_cmd = (
+            (self.actions[:, 2] - 0.48).clamp_min(0.0)
+            + (min_carry_boom_cmd - self.actions[:, 2]).clamp_min(0.0)
+        ) * (boom_rad >= 0.20).float()
         # Brake smoothly to zero wheel speed during boom lift once already inside the staging zone.
         lift_drift_pen = (torch.abs(self.actions[:, 0]) - 0.15).clamp_min(0.0) * (
             retract_ready & (boom_rad >= 0.08)
@@ -755,16 +817,16 @@ class TwoScoopLocalRLEnv(WheelLoaderGranularMultiCycleEnv):
             - 0.60 * lift_drift_pen
         )
         # Penalize lifting before bucket is deep-curled OR lifting to handoff height before retract/clean posture
-        # OR abort-lifting with a tiny poke load (<10 stones) while still near the pile.
-        premature_bkt_thresh = torch.where(
-            later_trip,
-            torch.full_like(bucket_rad, -0.30),
-            torch.full_like(bucket_rad, -0.60),
+        # OR abort-lifting with a tiny poke load (adapts smoothly down for deeply depleted Trip 5/6 piles).
+        premature_bkt_thresh = clean_bkt_rad + 0.12
+        min_lift_stones = torch.minimum(
+            torch.full_like(contained, 10),
+            torch.clamp(self._rl_start_pile_count // 4, min=4),
         )
         premature_boom = (has_load & (
             ((boom_rad >= 0.02) & (bucket_rad > premature_bkt_thresh))
             | ((boom_rad >= 0.22) & (~safe_handoff_ready))
-            | ((boom_rad >= 0.16) & (contained < 10))
+            | ((boom_rad >= 0.16) & (contained < min_lift_stones))
         ))
         r_premature_boom = float(self.cfg.rew_premature_boom_step) * premature_boom.float()
 
@@ -786,20 +848,13 @@ class TwoScoopLocalRLEnv(WheelLoaderGranularMultiCycleEnv):
             0.0,
             1.0,
         )
-        clean_bkt_posture_rad = torch.where(
-            later_trip,
-            torch.full_like(bucket_rad, -0.37),
-            torch.full_like(bucket_rad, -0.74),
-        )
-        clean_bkt_posture_cmd = torch.where(
-            later_trip,
-            torch.full_like(self.actions[:, 3], -0.43),
-            torch.full_like(self.actions[:, 3], -0.75),
-        )
+        clean_bkt_posture_rad = clean_bkt_rad - 0.02
+        clean_bkt_posture_cmd = max_bkt_cmd - 0.03
         clean_posture = (
             (bucket_rad <= clean_bkt_posture_rad)
             & (self.actions[:, 3] <= clean_bkt_posture_cmd)
             & (self.actions[:, 0] <= 0.0)
+            & (self.actions[:, 2] >= min_carry_boom_cmd)
             & (self.actions[:, 2] <= float(self.cfg.handoff_max_boom_cmd))
             & (torch.abs(self.actions[:, 1]) <= 0.12)
             & (torch.abs(root_local[:, 1]) <= 0.45)
@@ -828,6 +883,9 @@ class TwoScoopLocalRLEnv(WheelLoaderGranularMultiCycleEnv):
             r_approach
             + r_empty_retreat
             + r_empty_bad_bkt
+            + r_lip_scrape
+            + r_wedge_stall
+            + r_envelope
             + r_over_retract
             + r_fill_delta
             + r_fill_hw

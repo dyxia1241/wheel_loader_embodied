@@ -140,22 +140,59 @@ def test_frozen_two_scoop_contract_hash_unchanged() -> None:
     )
 
 
+def test_vectorized_apron_support_height_matches_scalar_layout() -> None:
+    """Vectorized GPU apron height must match transfer_apron_layout.support_height 1:1."""
+    from wheel_loader_task.transfer_apron_layout import support_height
+    from wheel_loader_task.two_scoop_local_rl_obs import apron_support_height_torch
+
+    xs = [4.5, 5.77, 5.78, 5.98, 6.18, 6.21, 6.22, 7.10, 7.93, 8.20, 8.43, 9.50, 10.94, 11.20]
+    ys = [-2.20, -2.04, -1.80, -1.55, -0.80, 0.0, 0.80, 1.55, 1.85, 2.05, 2.25]
+    grid_x, grid_y = torch.meshgrid(
+        torch.tensor(xs, dtype=torch.float32),
+        torch.tensor(ys, dtype=torch.float32),
+        indexing="ij",
+    )
+    vec = apron_support_height_torch(grid_x, grid_y)
+    ref = torch.tensor(
+        [
+            [support_height(xv, yv, steeper=True, side_cheeks=True) for yv in ys]
+            for xv in xs
+        ],
+        dtype=torch.float32,
+    )
+    torch.testing.assert_close(vec, ref, atol=1e-5, rtol=1e-5)
+
+
 def test_policy_action_envelope_matches_fixed_planner_carry_targets() -> None:
     from wheel_loader_task.hierarchical_transfer_planner import FixedPlannerConfig
     from wheel_loader_task.two_scoop_local_rl_env_cfg import TwoScoopLocalRLEnvCfg
+    from wheel_loader_task.two_scoop_local_rl_obs import HANDOFF_BOOM_RAD
 
     cfg = TwoScoopLocalRLEnvCfg()
     planner_cfg = FixedPlannerConfig()
     boom_min, boom_max = cfg.boom_target_range
     bucket_min, bucket_max = cfg.bucket_target_range
+    min_boom_rad = boom_min + 0.5 * (cfg.policy_min_boom_action + 1.0) * (boom_max - boom_min)
     max_boom_rad = boom_min + 0.5 * (cfg.policy_max_boom_action + 1.0) * (boom_max - boom_min)
+    handoff_min_boom_rad = boom_min + 0.5 * (cfg.handoff_min_boom_cmd + 1.0) * (boom_max - boom_min)
     min_bucket_rad = bucket_min + 0.5 * (cfg.policy_min_bucket_action + 1.0) * (
         bucket_max - bucket_min
     )
     min_bucket_rad_later = bucket_min + 0.5 * (cfg.policy_min_bucket_action_later + 1.0) * (
         bucket_max - bucket_min
     )
+    max_bucket_rad = bucket_min + 0.5 * (cfg.policy_max_bucket_action + 1.0) * (
+        bucket_max - bucket_min
+    )
     assert math.isclose(max_boom_rad, planner_cfg.transport_boom_rad, abs_tol=0.005)
     assert math.isclose(min_bucket_rad, planner_cfg.transport_first_bucket_rad, abs_tol=0.005)
-    assert math.isclose(min_bucket_rad_later, planner_cfg.transport_later_bucket_rad, abs_tol=0.005)
+    # Unified deep carry curl across all trips (eliminates Trip 1 vs Trip 2+ multimodality).
+    assert math.isclose(min_bucket_rad_later, min_bucket_rad, abs_tol=1e-6)
+    # Ban apron-seam blade snagging while preserving smooth floor skim on the rising ramp.
+    assert -0.130 <= min_boom_rad <= -0.070
+    assert 0.340 <= max_bucket_rad <= 0.500
+    # Straight-channel steering envelope prevents Trip-2 sideways drift in the narrow pile chute.
+    assert 0.0 < cfg.policy_max_abs_steer_action <= 0.25
+    # Handoff boom command must stay strictly above HANDOFF_BOOM_RAD (+0.28 rad) to prevent reverse_clear dip.
+    assert handoff_min_boom_rad > HANDOFF_BOOM_RAD
 

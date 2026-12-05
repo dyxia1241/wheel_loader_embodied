@@ -103,6 +103,11 @@ def parse_args() -> argparse.Namespace:
         default=None,
         help="Optional symmetric clip bound for normalized state (defaults to 10.0 for v2, None for v1).",
     )
+    parser.add_argument(
+        "--action-clamp-train-bounds",
+        action="store_true",
+        help="Clamp decoded actions strictly to the training-split [min, max] support envelope.",
+    )
     return parser.parse_args()
 
 
@@ -143,6 +148,7 @@ def main() -> None:
         splits["episodes"]["train"],
         state_std_floor=state_std_floor,
         state_norm_clip=state_norm_clip,
+        action_clamp_train_bounds=bool(args.action_clamp_train_bounds),
     )
 
     policy_cfg_dict = dict(DEFAULT_POLICY_CONFIG)
@@ -169,6 +175,8 @@ def main() -> None:
         "grad_clip": float(args.grad_clip),
         "train_seed": int(args.train_seed),
     }
+    if args.action_clamp_train_bounds:
+        plan_payload["action_clamp_train_bounds"] = True
     plan_sha256 = canonical_sha256(plan_payload)
 
     out_dir = args.output_dir.resolve()

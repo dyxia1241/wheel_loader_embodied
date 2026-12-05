@@ -233,6 +233,7 @@ def compute_train_only_normalization(
     *,
     state_std_floor: float = 1e-6,
     state_norm_clip: float | None = None,
+    action_clamp_train_bounds: bool = False,
 ) -> dict[str, dict[str, Any]]:
     """Compute state & action mean/std/min/max strictly from training episodes only."""
     validate_manifest(manifest)
@@ -275,9 +276,13 @@ def compute_train_only_normalization(
     if state_norm_clip is not None:
         state_summary["norm_clip"] = float(state_norm_clip)
 
+    action_summary = _summarize(ac_cat)
+    if action_clamp_train_bounds:
+        action_summary["clamp_to_train_bounds"] = True
+
     return {
         "observation.state": state_summary,
-        "action": _summarize(ac_cat),
+        "action": action_summary,
     }
 
 
@@ -438,9 +443,15 @@ def normalize_actions(actions, stats: dict[str, Any]):
 
 
 def denormalize_actions(actions, stats: dict[str, Any]):
-    mean = actions.new_tensor(stats["action"]["mean"])
-    std = actions.new_tensor(stats["action"]["std"]).clamp_min(1e-6)
-    return actions * std + mean
+    ac_stats = stats["action"]
+    mean = actions.new_tensor(ac_stats["mean"])
+    std = actions.new_tensor(ac_stats["std"]).clamp_min(1e-6)
+    decoded = actions * std + mean
+    if ac_stats.get("clamp_to_train_bounds", False):
+        lo = actions.new_tensor(ac_stats["min"])
+        hi = actions.new_tensor(ac_stats["max"])
+        decoded = decoded.clamp(min=lo, max=hi)
+    return decoded
 
 
 def should_trigger_dagger_takeover(
