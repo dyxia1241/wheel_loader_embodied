@@ -346,6 +346,21 @@ class TwoScoopActTests(unittest.TestCase):
             self.assertGreater(float(train_min[2]), -0.90)
             self.assertLess(float(train_max[3]), 0.90)
 
+    def test_serve_resolve_checkpoint_path_falls_back_beside_report(self) -> None:
+        from scripts.serve_two_scoop_act import resolve_checkpoint_path
+
+        with tempfile.TemporaryDirectory() as tmp:
+            run_dir = Path(tmp) / "repro_run"
+            run_dir.mkdir()
+            report_path = run_dir / "training_report.json"
+            local_ckpt = run_dir / "best.pt"
+            report_path.write_text("{}")
+            local_ckpt.write_bytes(b"stub")
+
+            stale_remote = "/nonexistent/old_machine/runs/repro_run/best.pt"
+            self.assertEqual(resolve_checkpoint_path(report_path, stale_remote), local_ckpt.resolve())
+            self.assertEqual(resolve_checkpoint_path(report_path, str(local_ckpt)), local_ckpt)
+
 
 if __name__ == "__main__":
     unittest.main()

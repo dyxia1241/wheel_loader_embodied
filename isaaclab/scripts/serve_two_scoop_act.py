@@ -47,12 +47,22 @@ def parse_args() -> argparse.Namespace:
     return parser.parse_args()
 
 
+def resolve_checkpoint_path(training_report: Path, recorded_checkpoint: str) -> Path:
+    """Resolve checkpoint from training_report.json, falling back beside the report across machines."""
+    checkpoint = Path(recorded_checkpoint)
+    if not checkpoint.exists():
+        sibling = training_report.resolve().parent / checkpoint.name
+        if sibling.exists():
+            return sibling
+    return checkpoint
+
+
 def main() -> None:
     args = parse_args()
     training = json.loads(args.training_report.read_text())
     if not training.get("passed") or training.get("optimizer_steps", 0) < 1:
         raise ValueError("Serving requires a passed, actually trained ACT checkpoint.")
-    checkpoint = Path(training["checkpoint"])
+    checkpoint = resolve_checkpoint_path(args.training_report, training["checkpoint"])
     if sha256_file(checkpoint) != training["checkpoint_sha256"]:
         raise ValueError("Checkpoint SHA256 mismatch against training report.")
 
