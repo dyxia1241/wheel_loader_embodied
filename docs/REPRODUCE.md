@@ -55,10 +55,16 @@ cd ..
 
 ## 2. 恢复阶段 2D 最佳权重包（免重训直接复现 5/5 与 6 铲视频）
 
-将备份的 `wheel_loader_stage2d_5of5_bundle.tar.gz`（**244 MB**，SHA-256: `240a8d43974fe0f8cf73e38c887b11983835ce8dbfff66134b9cb1659dbf57a1`）放到仓库根目录并解压：
+核心权重与 52 条 4 铲示范数据已托管在个人私有 Hugging Face 模型库 `dyxia1241/wheel-loader-embodied-stage2d`（`wheel_loader_stage2d_5of5_bundle.tar.gz`，**244 MB**，SHA-256: `240a8d43974fe0f8cf73e38c887b11983835ce8dbfff66134b9cb1659dbf57a1`）。在新机器仓库根目录执行：
 
 ```bash
 cd ~/manip_research/wheel_loader_ros2_gazebo
+../env_act/bin/hf auth login
+../env_act/bin/hf download dyxia1241/wheel-loader-embodied-stage2d \
+  wheel_loader_stage2d_5of5_bundle.tar.gz \
+  wheel_loader_stage2d_5of5_bundle.tar.gz.sha256 \
+  --local-dir .
+sha256sum -c wheel_loader_stage2d_5of5_bundle.tar.gz.sha256
 tar -xzf wheel_loader_stage2d_5of5_bundle.tar.gz
 ```
 
