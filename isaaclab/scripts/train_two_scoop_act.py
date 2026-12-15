@@ -30,11 +30,15 @@ from lerobot.policies.act.modeling_act import ACTPolicy
 from two_scoop_act import (
     DEFAULT_POLICY_CONFIG,
     MODES,
+    STAGE3B_ODOM_AUG_CONFIG,
+    STAGE3B_VISION_AUG_CONFIG,
     STATE_LAYOUT_V2,
     TwoScoopLocalDataset,
     V2_STATE_NORM_CLIP,
     V2_STATE_STD_FLOOR,
     actor_inputs,
+    apply_train_odom_augmentation,
+    apply_train_vision_augmentation,
     build_parent_seed_splits,
     canonical_sha256,
     compute_train_only_normalization,
@@ -108,6 +112,16 @@ def parse_args() -> argparse.Namespace:
         action="store_true",
         help="Clamp decoded actions strictly to the training-split [min, max] support envelope.",
     )
+    parser.add_argument(
+        "--aug-vision",
+        action="store_true",
+        help="Enable Stage 3B train-only photometric + mild camera-mount affine RGB augmentation.",
+    )
+    parser.add_argument(
+        "--aug-odom",
+        action="store_true",
+        help="Enable Stage 3B train-only entry-local odometry slip/drift augmentation (V2 state).",
+    )
     return parser.parse_args()
 
 
@@ -177,6 +191,12 @@ def main() -> None:
     }
     if args.action_clamp_train_bounds:
         plan_payload["action_clamp_train_bounds"] = True
+    if args.aug_vision:
+        plan_payload["aug_vision"] = STAGE3B_VISION_AUG_CONFIG
+    if args.aug_odom:
+        if state_layout != STATE_LAYOUT_V2:
+            raise ValueError("--aug-odom requires V2 state layout (proprio19_entry_odom4).")
+        plan_payload["aug_odom"] = STAGE3B_ODOM_AUG_CONFIG
     plan_sha256 = canonical_sha256(plan_payload)
 
     out_dir = args.output_dir.resolve()
@@ -187,6 +207,7 @@ def main() -> None:
     torch.cuda.manual_seed_all(args.train_seed)
     np.random.seed(args.train_seed)
     rng = np.random.default_rng(args.train_seed)
+    aug_cuda_gen = torch.Generator(device="cuda").manual_seed(int(args.train_seed) + 7919)
 
     train_ds = TwoScoopLocalDataset(
         dataset_dir, manifest, splits["episodes"]["train"], chunk_size=args.chunk_size
@@ -230,13 +251,19 @@ def main() -> None:
                     raise ValueError("Leakage detected: non-training episode sampled during training.")
         states = np.stack([it["state"] for it in items], axis=0)
         rgbs = np.stack([it["rgb"] for it in items], axis=0)
+        if verify_train and args.aug_odom:
+            states = apply_train_odom_augmentation(states, rng, state_layout=state_layout)
+        if verify_train and args.aug_vision:
+            rgbs_input = apply_train_vision_augmentation(rgbs, device="cuda", generator=aug_cuda_gen)
+        else:
+            rgbs_input = rgbs
         actions = torch.as_tensor(
             np.stack([it["action"] for it in items], axis=0), device="cuda", dtype=torch.float32
         )
         is_pad = torch.as_tensor(
             np.stack([it["action_is_pad"] for it in items], axis=0), device="cuda", dtype=torch.bool
         )
-        inputs = actor_inputs(states, rgbs, stats, args.mode, device="cuda")
+        inputs = actor_inputs(states, rgbs_input, stats, args.mode, device="cuda")
         inputs["action"] = normalize_actions(actions, stats)
         inputs["action_is_pad"] = is_pad
         return inputs, actions

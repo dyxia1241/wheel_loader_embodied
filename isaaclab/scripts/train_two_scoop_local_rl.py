@@ -35,6 +35,21 @@ def _parse_args() -> argparse.Namespace:
         default=None,
         help="Warm-start actor weights + obs normalizer from a prior checkpoint with fresh critic/std.",
     )
+    parser.add_argument(
+        "--physics-dr",
+        action="store_true",
+        help="Enable Stage 3B stratified per-env granule mass & friction domain randomization.",
+    )
+    parser.add_argument(
+        "--preserve-pile-face",
+        action="store_true",
+        help="Enable Stage 3B multi-cycle pile-face preservation shaping on full (Trip-1) piles.",
+    )
+    parser.add_argument(
+        "--rim-safe-payload",
+        action="store_true",
+        help="Enable Stage 3B-v2 rim-safe payload ceiling (<=26 stones) and deep carry-curl shaping.",
+    )
     AppLauncher.add_app_launcher_args(parser)
     args = parser.parse_args()
     args.headless = True
@@ -107,7 +122,10 @@ def main() -> None:
     from isaaclab_rl.rsl_rl import RslRlVecEnvWrapper
     from rsl_rl.runners import OnPolicyRunner
     import wheel_loader_task
-    from wheel_loader_task.two_scoop_local_rl_env_cfg import TwoScoopLocalRLEnvCfg
+    from wheel_loader_task.two_scoop_local_rl_env_cfg import (
+        TwoScoopLocalRLEnvCfg,
+        apply_rim_safe_payload_cfg,
+    )
     from wheel_loader_task.two_scoop_local_rl_obs import PRIVILEGED_OBS_DIM
     from wheel_loader_task.two_scoop_transfer_contract import frozen_contract_sha256
 
@@ -118,6 +136,10 @@ def main() -> None:
     env_cfg.seed = int(args.seed)
     env_cfg.scene.num_envs = int(args.num_envs)
     env_cfg.sim.device = "cuda:0"
+    env_cfg.enable_physics_dr = bool(args.physics_dr)
+    env_cfg.enable_pile_face_preserve = bool(args.preserve_pile_face)
+    if bool(args.rim_safe_payload):
+        apply_rim_safe_payload_cfg(env_cfg)
 
     raw_env = gym.make(wheel_loader_task.TWO_SCOOP_LOCAL_RL_TASK_ID, cfg=env_cfg)
     wrapped_env = RslRlVecEnvWrapper(raw_env, clip_actions=1.0)
@@ -189,6 +211,12 @@ def main() -> None:
         "lr": float(args.lr),
         "entropy_coef": float(args.entropy_coef),
         "warm_start": str(args.warm_start) if args.warm_start is not None else None,
+        "enable_physics_dr": bool(args.physics_dr),
+        "enable_pile_face_preserve": bool(args.preserve_pile_face),
+        "enable_rim_safe_payload": bool(args.rim_safe_payload),
+        "overheap_start_stones": int(env_cfg.overheap_start_stones),
+        "handoff_clean_bucket_rad": float(env_cfg.handoff_clean_bucket_rad),
+        "physics_dr_summary": getattr(raw_env.unwrapped, "physics_dr_summary", None),
         "train_cfg": train_cfg,
     }
     (args.output_dir / "train_meta.json").write_text(

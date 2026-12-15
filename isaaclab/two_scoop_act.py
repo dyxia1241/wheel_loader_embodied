@@ -436,6 +436,160 @@ def actor_inputs(
     return {"observation.state": st, IMAGE_KEY: img}
 
 
+STAGE3B_VISION_AUG_CONFIG: dict[str, Any] = {
+    "photometric_prob": 0.80,
+    "brightness_range": (0.35, 1.35),
+    "contrast_range": (0.70, 1.30),
+    "gamma_range": (0.75, 1.35),
+    "channel_tint_range": (0.88, 1.12),
+    "shadow_grad_prob": 0.50,
+    "shadow_grad_max_slope": 0.28,
+    "affine_prob": 0.75,
+    "max_rot_deg": 4.0,
+    "max_translate_frac": 0.06,
+    "scale_range": (0.93, 1.07),
+}
+
+STAGE3B_ODOM_AUG_CONFIG: dict[str, Any] = {
+    "prob": 0.75,
+    "dx_scale_range": (0.80, 1.22),
+    "dy_scale_range": (0.85, 1.15),
+    "dx_bias_m": 0.08,
+    "dy_bias_m": 0.08,
+    "sin_dyaw_noise": 0.06,
+}
+
+
+def apply_train_odom_augmentation(
+    states: np.ndarray,
+    rng: np.random.Generator,
+    *,
+    state_layout: str = STATE_LAYOUT_V2,
+    cfg: dict[str, Any] | None = None,
+) -> np.ndarray:
+    """Train-only slip/drift augmentation on V2 entry-local odometry channels [19:23]."""
+    if state_layout != STATE_LAYOUT_V2:
+        raise ValueError(f"Odometry augmentation requires {STATE_LAYOUT_V2}, got {state_layout!r}.")
+    c = STAGE3B_ODOM_AUG_CONFIG if cfg is None else cfg
+    out = np.array(states, dtype=np.float32, copy=True)
+    if out.ndim != 2 or out.shape[1] != STATE_DIM:
+        raise ValueError(f"Expected states shape (B, {STATE_DIM}), got {out.shape}.")
+    bsz = out.shape[0]
+    mask = rng.random(bsz) < float(c["prob"])
+    if not np.any(mask):
+        return out
+    idx = np.nonzero(mask)[0]
+    n = len(idx)
+
+    s_x = rng.uniform(float(c["dx_scale_range"][0]), float(c["dx_scale_range"][1]), size=n).astype(np.float32)
+    s_y = rng.uniform(float(c["dy_scale_range"][0]), float(c["dy_scale_range"][1]), size=n).astype(np.float32)
+    b_x = rng.uniform(-float(c["dx_bias_m"]), float(c["dx_bias_m"]), size=n).astype(np.float32) / 4.0
+    b_y = rng.uniform(-float(c["dy_bias_m"]), float(c["dy_bias_m"]), size=n).astype(np.float32) / 1.0
+    n_yaw = rng.uniform(-float(c["sin_dyaw_noise"]), float(c["sin_dyaw_noise"]), size=n).astype(np.float32)
+
+    dx_new = out[idx, 19] * s_x + b_x
+    max_dx_new = np.maximum(dx_new, out[idx, 22] * s_x + np.maximum(b_x, 0.0))
+    dy_new = out[idx, 20] * s_y + b_y
+    yaw_new = np.clip(out[idx, 21] + n_yaw, -1.0, 1.0)
+
+    out[idx, 19] = dx_new
+    out[idx, 20] = dy_new
+    out[idx, 21] = yaw_new
+    out[idx, 22] = max_dx_new
+    return out
+
+
+def apply_train_vision_augmentation(
+    rgbs_bhwc_uint8: np.ndarray,
+    *,
+    device: str = "cpu",
+    generator=None,
+    cfg: dict[str, Any] | None = None,
+):
+    """Train-only photometric (dim/low-sun/tint/shadow) + mild camera-mount affine augmentation.
+
+    Accepts ``(B, H, W, 3)`` uint8 RGB and returns ``(B, 3, H, W)`` float32 in ``[0, 1]``.
+    """
+    import math as _math
+    import torch
+    import torch.nn.functional as F
+
+    c = STAGE3B_VISION_AUG_CONFIG if cfg is None else cfg
+    img = torch.as_tensor(rgbs_bhwc_uint8, device=device)
+    if img.ndim != 4 or img.shape[1:] != (IMAGE_HEIGHT, IMAGE_WIDTH, 3):
+        raise ValueError(f"Expected (B, {IMAGE_HEIGHT}, {IMAGE_WIDTH}, 3) RGB, got {tuple(img.shape)}.")
+    img = img.permute(0, 3, 1, 2).float() / 255.0
+    bsz, _, h, w = img.shape
+
+    def _rand(shape):
+        return torch.rand(shape, device=img.device, dtype=torch.float32, generator=generator)
+
+    # 1. Photometric lighting & directional shadow gradient
+    p_photo = _rand((bsz,)) < float(c["photometric_prob"])
+    if bool(p_photo.any()):
+        b_lo, b_hi = c["brightness_range"]
+        c_lo, c_hi = c["contrast_range"]
+        g_lo, g_hi = c["gamma_range"]
+        t_lo, t_hi = c["channel_tint_range"]
+
+        bright = (b_lo + (b_hi - b_lo) * _rand((bsz, 1, 1, 1)))
+        contrast = (c_lo + (c_hi - c_lo) * _rand((bsz, 1, 1, 1)))
+        gamma = (g_lo + (g_hi - g_lo) * _rand((bsz, 1, 1, 1)))
+        tint = (t_lo + (t_hi - t_lo) * _rand((bsz, 3, 1, 1)))
+
+        aug = img.clamp(1e-5, 1.0).pow(gamma)
+        mean_val = aug.mean(dim=(2, 3), keepdim=True)
+        aug = (aug - mean_val) * contrast + mean_val
+        aug = aug * bright * tint
+
+        # Directional low-sun shadow / illumination gradient across the frame
+        p_grad = _rand((bsz,)) < float(c["shadow_grad_prob"])
+        if bool(p_grad.any()):
+            xs = torch.linspace(-1.0, 1.0, w, device=img.device).view(1, 1, 1, w)
+            ys = torch.linspace(-1.0, 1.0, h, device=img.device).view(1, 1, h, 1)
+            theta = _rand((bsz, 1, 1, 1)) * (2.0 * _math.pi)
+            slope = (_rand((bsz, 1, 1, 1)) * 2.0 - 1.0) * float(c["shadow_grad_max_slope"])
+            grad_field = 1.0 + slope * (xs * torch.cos(theta) + ys * torch.sin(theta))
+            grad_field = torch.where(p_grad.view(bsz, 1, 1, 1), grad_field, torch.ones_like(grad_field))
+            aug = aug * grad_field
+
+        aug = aug.clamp(0.0, 1.0)
+        img = torch.where(p_photo.view(bsz, 1, 1, 1), aug, img)
+
+    # 2. Mild camera-mount affine jitter (rotation, translation, zoom; border-padded)
+    p_aff = _rand((bsz,)) < float(c["affine_prob"])
+    if bool(p_aff.any()):
+        max_rad = _math.radians(float(c["max_rot_deg"]))
+        max_tr = float(c["max_translate_frac"]) * 2.0  # normalized [-1, 1] grid span = 2.0
+        s_lo, s_hi = c["scale_range"]
+
+        angles = (_rand((bsz,)) * 2.0 - 1.0) * max_rad
+        scales = s_lo + (s_hi - s_lo) * _rand((bsz,))
+        tx = (_rand((bsz,)) * 2.0 - 1.0) * max_tr
+        ty = (_rand((bsz,)) * 2.0 - 1.0) * max_tr
+
+        angles = torch.where(p_aff, angles, torch.zeros_like(angles))
+        scales = torch.where(p_aff, scales, torch.ones_like(scales))
+        tx = torch.where(p_aff, tx, torch.zeros_like(tx))
+        ty = torch.where(p_aff, ty, torch.zeros_like(ty))
+
+        inv_s = 1.0 / scales
+        cos_a = torch.cos(angles) * inv_s
+        sin_a = torch.sin(angles) * inv_s
+        theta_mat = torch.zeros((bsz, 2, 3), device=img.device, dtype=torch.float32)
+        theta_mat[:, 0, 0] = cos_a
+        theta_mat[:, 0, 1] = -sin_a
+        theta_mat[:, 0, 2] = tx
+        theta_mat[:, 1, 0] = sin_a
+        theta_mat[:, 1, 1] = cos_a
+        theta_mat[:, 1, 2] = ty
+
+        grid = F.affine_grid(theta_mat, size=img.size(), align_corners=False)
+        img = F.grid_sample(img, grid, mode="bilinear", padding_mode="border", align_corners=False).clamp(0.0, 1.0)
+
+    return img
+
+
 def normalize_actions(actions, stats: dict[str, Any]):
     mean = actions.new_tensor(stats["action"]["mean"])
     std = actions.new_tensor(stats["action"]["std"]).clamp_min(1e-6)

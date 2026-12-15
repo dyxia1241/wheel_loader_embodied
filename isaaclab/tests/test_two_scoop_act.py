@@ -346,6 +346,45 @@ class TwoScoopActTests(unittest.TestCase):
             self.assertGreater(float(train_min[2]), -0.90)
             self.assertLess(float(train_max[3]), 0.90)
 
+    def test_stage3b_odom_augmentation_preserves_proprio_and_invariants(self) -> None:
+        from two_scoop_act import STATE_LAYOUT_V1, apply_train_odom_augmentation
+
+        rng = np.random.default_rng(123)
+        states = np.zeros((32, STATE_DIM), dtype=np.float32)
+        states[:, :19] = rng.normal(0.0, 0.5, size=(32, 19)).astype(np.float32)
+        states[:, 19] = np.linspace(0.1, 0.8, 32, dtype=np.float32)
+        states[:, 20] = np.linspace(-0.2, 0.2, 32, dtype=np.float32)
+        states[:, 21] = np.linspace(-0.98, 0.98, 32, dtype=np.float32)
+        states[:, 22] = states[:, 19] + 0.1
+
+        aug = apply_train_odom_augmentation(states, rng, state_layout=STATE_LAYOUT_V2)
+        self.assertTrue(np.allclose(aug[:, :19], states[:, :19]))
+        self.assertFalse(np.allclose(aug[:, 19:23], states[:, 19:23]))
+        self.assertTrue(bool(np.all(aug[:, 22] >= aug[:, 19] - 1e-6)))
+        self.assertTrue(bool(np.all(np.abs(aug[:, 21]) <= 1.0)))
+
+        with self.assertRaises(ValueError):
+            apply_train_odom_augmentation(states, rng, state_layout=STATE_LAYOUT_V1)
+
+    def test_stage3b_vision_augmentation_bounds_and_determinism(self) -> None:
+        import torch
+        from two_scoop_act import apply_train_vision_augmentation
+
+        rng = np.random.default_rng(7)
+        rgbs = rng.integers(30, 220, size=(8, IMAGE_HEIGHT, IMAGE_WIDTH, 3), dtype=np.uint8)
+        g1 = torch.Generator(device="cpu").manual_seed(99)
+        g2 = torch.Generator(device="cpu").manual_seed(99)
+        out1 = apply_train_vision_augmentation(rgbs, device="cpu", generator=g1)
+        out2 = apply_train_vision_augmentation(rgbs, device="cpu", generator=g2)
+
+        self.assertEqual(tuple(out1.shape), (8, 3, IMAGE_HEIGHT, IMAGE_WIDTH))
+        self.assertTrue(bool(torch.isfinite(out1).all()))
+        self.assertGreaterEqual(float(out1.min()), 0.0)
+        self.assertLessEqual(float(out1.max()), 1.0)
+        self.assertTrue(torch.allclose(out1, out2))
+        base = torch.as_tensor(rgbs).permute(0, 3, 1, 2).float() / 255.0
+        self.assertGreater(float((out1 - base).abs().mean()), 0.02)
+
     def test_serve_resolve_checkpoint_path_falls_back_beside_report(self) -> None:
         from scripts.serve_two_scoop_act import resolve_checkpoint_path
 

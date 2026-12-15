@@ -10,7 +10,9 @@ from __future__ import annotations
 
 from collections import deque
 from collections.abc import Sequence
+import math
 
+import numpy as np
 import torch
 from isaaclab.utils.math import quat_from_euler_xyz
 
@@ -25,6 +27,117 @@ from .two_scoop_local_rl_obs import (
     front_heading_yaw_from_quat,
 )
 from .wheel_loader_granular_multicycle_env import WheelLoaderGranularMultiCycleEnv
+
+
+def build_stratified_physics_dr_table(
+    num_envs: int,
+    cfg: TwoScoopLocalRLEnvCfg,
+) -> tuple[np.ndarray, np.ndarray, np.ndarray, np.ndarray]:
+    """Build deterministic stratified per-env (regime, mass_kg, sf, df) arrays.
+
+    Regime IDs: 0 = light/slippery, 1 = nominal, 2 = heavy/rough.
+    """
+    n = int(num_envs)
+    n_light = max(1, int(round(n * float(cfg.physics_dr_light_frac)))) if n >= 3 else 0
+    n_nom = max(1, int(round(n * float(cfg.physics_dr_nominal_frac)))) if n >= 2 else n
+    if n_light + n_nom >= n and n >= 3:
+        n_nom = max(1, n - n_light - 1)
+    n_heavy = max(0, n - n_light - n_nom)
+
+    regimes = np.empty((n,), dtype=np.int64)
+    masses = np.empty((n,), dtype=np.float32)
+    sfs = np.empty((n,), dtype=np.float32)
+
+    def _fill(start: int, count: int, regime_id: int, m_rng: tuple[float, float], sf_rng: tuple[float, float]) -> int:
+        if count <= 0:
+            return start
+        end = start + count
+        regimes[start:end] = regime_id
+        masses[start:end] = np.linspace(float(m_rng[0]), float(m_rng[1]), count, dtype=np.float32)
+        sfs[start:end] = np.linspace(float(sf_rng[0]), float(sf_rng[1]), count, dtype=np.float32)
+        return end
+
+    cursor = 0
+    cursor = _fill(cursor, n_light, 0, cfg.physics_dr_light_mass_range_kg, cfg.physics_dr_light_sf_range)
+    cursor = _fill(cursor, n_nom, 1, cfg.physics_dr_nominal_mass_range_kg, cfg.physics_dr_nominal_sf_range)
+    _fill(cursor, n_heavy, 2, cfg.physics_dr_heavy_mass_range_kg, cfg.physics_dr_heavy_sf_range)
+    dfs = np.minimum(sfs, sfs * float(cfg.physics_dr_df_ratio)).astype(np.float32)
+    return regimes, masses, sfs, dfs
+
+
+def apply_per_env_granule_physics(
+    cubes,
+    env_masses_kg: np.ndarray,
+    env_static_friction: np.ndarray,
+    env_dynamic_friction: np.ndarray,
+) -> dict[str, float]:
+    """Apply per-env granule mass, scaled inertia, and PhysX friction with live read-back."""
+    import warp as wp
+
+    num_envs = int(cubes.num_instances)
+    num_bodies = int(cubes.num_bodies)
+    masses_np = np.asarray(env_masses_kg, dtype=np.float32).reshape(num_envs)
+    sf_np = np.asarray(env_static_friction, dtype=np.float32).reshape(num_envs)
+    df_np = np.asarray(env_dynamic_friction, dtype=np.float32).reshape(num_envs)
+
+    device = cubes.device
+    all_env_ids = torch.arange(num_envs, dtype=torch.long, device=device)
+    all_body_ids = torch.arange(num_bodies, dtype=torch.long, device=device)
+
+    default_masses = cubes.data.body_mass.torch.clone()  # (num_envs, num_bodies)
+    target_masses = torch.as_tensor(masses_np, dtype=torch.float32, device=device).unsqueeze(1).expand(num_envs, num_bodies).contiguous()
+    mass_scale_np = (masses_np / default_masses[:, 0].detach().cpu().numpy().clip(min=1e-6)).astype(np.float32)
+
+    cubes.set_masses_index(masses=target_masses, env_ids=all_env_ids)
+
+    inertias_raw = cubes.root_view.get_inertias()
+    inertias_np = np.asarray(
+        inertias_raw.numpy() if hasattr(inertias_raw, "numpy") else inertias_raw, dtype=np.float32
+    ).copy()
+    mats_raw = cubes.root_view.get_material_properties()
+    mats_np = np.asarray(mats_raw.numpy() if hasattr(mats_raw, "numpy") else mats_raw, dtype=np.float32).copy()
+    for env_i in range(num_envs):
+        e_t = torch.tensor([env_i], dtype=torch.long, device=device)
+        vids = cubes._env_body_ids_to_view_ids(e_t, all_body_ids, device="cpu").numpy().astype(np.int32)
+        inertias_np[vids] *= float(mass_scale_np[env_i])
+        mats_np[vids, :, 0] = float(sf_np[env_i])
+        mats_np[vids, :, 1] = float(df_np[env_i])
+    all_vids = np.arange(mats_np.shape[0], dtype=np.int32)
+    all_vids_wp = wp.array(all_vids, dtype=wp.int32, device="cpu")
+    cubes.root_view.set_inertias(
+        wp.array(inertias_np, dtype=wp.float32, device="cpu"),
+        all_vids_wp,
+    )
+    cubes.root_view.set_material_properties(
+        wp.array(mats_np, dtype=wp.float32, device="cpu"),
+        all_vids_wp,
+    )
+
+    # Hard read-back verification so per-env DR can never silently no-op.
+    rb_mass = cubes.data.body_mass.torch.detach().cpu().numpy()
+    rb_mats_raw = cubes.root_view.get_material_properties()
+    rb_mats = np.asarray(rb_mats_raw.numpy() if hasattr(rb_mats_raw, "numpy") else rb_mats_raw, dtype=np.float32)
+    max_mass_err = float(np.max(np.abs(rb_mass - masses_np[:, None])))
+    max_sf_err = 0.0
+    max_df_err = 0.0
+    for env_i in range(num_envs):
+        e_t = torch.tensor([env_i], dtype=torch.long, device=device)
+        vids = cubes._env_body_ids_to_view_ids(e_t, all_body_ids, device="cpu").numpy().astype(np.int32)
+        max_sf_err = max(max_sf_err, float(np.max(np.abs(rb_mats[vids, :, 0] - float(sf_np[env_i])))))
+        max_df_err = max(max_df_err, float(np.max(np.abs(rb_mats[vids, :, 1] - float(df_np[env_i])))))
+    if max_mass_err > 1e-3 or max_sf_err > 1e-3 or max_df_err > 1e-3:
+        raise RuntimeError(
+            "Per-env granule physics DR read-back mismatch: "
+            f"mass_err={max_mass_err:.5f}, sf_err={max_sf_err:.5f}, df_err={max_df_err:.5f}."
+        )
+    return {
+        "mass_min_kg": float(rb_mass.min()),
+        "mass_max_kg": float(rb_mass.max()),
+        "sf_min": float(rb_mats[..., 0].min()),
+        "sf_max": float(rb_mats[..., 0].max()),
+        "df_min": float(rb_mats[..., 1].min()),
+        "df_max": float(rb_mats[..., 1].max()),
+    }
 
 
 class TwoScoopLocalRLEnv(WheelLoaderGranularMultiCycleEnv):
@@ -75,6 +188,8 @@ class TwoScoopLocalRLEnv(WheelLoaderGranularMultiCycleEnv):
         self._rl_scrape_steps = torch.zeros((self.num_envs,), dtype=torch.long, device=self.device)
         self._rl_ep_steps = torch.zeros((self.num_envs,), dtype=torch.long, device=self.device)
         self._rl_ep_return = torch.zeros((self.num_envs,), dtype=torch.float32, device=self.device)
+        self._rl_start_front_x = torch.full((self.num_envs,), 6.25, dtype=torch.float32, device=self.device)
+        self._rl_last_rem_front_x = torch.full((self.num_envs,), 6.25, dtype=torch.float32, device=self.device)
         self._rl_last_aux: dict[str, torch.Tensor] = {}
         self._win_succ: deque[float] = deque(maxlen=64)
         self._win_unsafe: deque[float] = deque(maxlen=64)
@@ -82,6 +197,7 @@ class TwoScoopLocalRLEnv(WheelLoaderGranularMultiCycleEnv):
         self._win_ret: deque[float] = deque(maxlen=64)
         self._win_maxc: deque[float] = deque(maxlen=64)
         self._win_finalc: deque[float] = deque(maxlen=64)
+        self._win_overheap: deque[float] = deque(maxlen=64)
         self._win_xgap: deque[float] = deque(maxlen=64)
         self._win_root_x: deque[float] = deque(maxlen=64)
         self._win_boom: deque[float] = deque(maxlen=64)
@@ -94,6 +210,15 @@ class TwoScoopLocalRLEnv(WheelLoaderGranularMultiCycleEnv):
         self._win_full_succ: deque[float] = deque(maxlen=64)
         self._win_dep_succ: deque[float] = deque(maxlen=64)
         self._win_heavy_succ: deque[float] = deque(maxlen=64)
+        self._win_phys_light_succ: deque[float] = deque(maxlen=64)
+        self._win_phys_nom_succ: deque[float] = deque(maxlen=64)
+        self._win_phys_heavy_succ: deque[float] = deque(maxlen=64)
+        self._win_phys_light_finalc: deque[float] = deque(maxlen=64)
+        self._win_phys_heavy_finalc: deque[float] = deque(maxlen=64)
+        self._win_trip1_rem_front_heavy: deque[float] = deque(maxlen=64)
+        self._win_trip1_rem_front_nom: deque[float] = deque(maxlen=64)
+        self._env_physics_regime = np.ones((self.num_envs,), dtype=np.int64)
+        self.physics_dr_summary: dict[str, float] | None = None
 
         # Precompute neat non-overlapping parking grid inside the receiver hopper
         # for already-delivered stones during Trip-2/Trip-3 depleted resets.
@@ -102,6 +227,18 @@ class TwoScoopLocalRLEnv(WheelLoaderGranularMultiCycleEnv):
         # Run ONE brief startup settle to capture physically settled 160-stone piles
         # and measure exact entry bucket-lip forward reach from loader root_x.
         self._build_settled_pile_bank()
+        if bool(self.cfg.enable_physics_dr):
+            regimes, masses, sfs, dfs = build_stratified_physics_dr_table(self.num_envs, self.cfg)
+            self._env_physics_regime = regimes
+            self.physics_dr_summary = apply_per_env_granule_physics(self.cubes, masses, sfs, dfs)
+            print(
+                "[TwoScoopLocalRLEnv] Physics DR enabled & verified: "
+                f"light={(regimes == 0).sum()} nom={(regimes == 1).sum()} heavy={(regimes == 2).sum()} "
+                f"mass=[{self.physics_dr_summary['mass_min_kg']:.2f}, {self.physics_dr_summary['mass_max_kg']:.2f}] kg "
+                f"sf=[{self.physics_dr_summary['sf_min']:.2f}, {self.physics_dr_summary['sf_max']:.2f}] "
+                f"df=[{self.physics_dr_summary['df_min']:.2f}, {self.physics_dr_summary['df_max']:.2f}]",
+                flush=True,
+            )
         self._rl_initialized = True
 
     def _build_hopper_park_offsets(self, num_particles: int) -> torch.Tensor:
@@ -216,7 +353,10 @@ class TwoScoopLocalRLEnv(WheelLoaderGranularMultiCycleEnv):
                 self._win_sfail.append(sf)
                 self._win_ret.append(float(self._rl_ep_return[idx].item()))
                 self._win_maxc.append(float(self._rl_max_contained[idx].item()))
-                self._win_finalc.append(float(self._rl_prev_contained[idx].item()))
+                fc_val = float(self._rl_prev_contained[idx].item())
+                self._win_finalc.append(fc_val)
+                if s > 0.5:
+                    self._win_overheap.append(1.0 if fc_val > float(self.cfg.overheap_start_stones) else 0.0)
                 self._win_xgap.append(float(self._rl_last_x_gap[idx].item()))
                 self._win_root_x.append(float(self._rl_last_root_x[idx].item()))
                 self._win_boom.append(float(self._rl_last_boom_rad[idx].item()))
@@ -234,6 +374,22 @@ class TwoScoopLocalRLEnv(WheelLoaderGranularMultiCycleEnv):
                     self._win_dep_succ.append(s)
                     if tier_i == 2:
                         self._win_heavy_succ.append(s)
+                if bool(self.cfg.enable_physics_dr):
+                    reg_i = int(self._env_physics_regime[idx])
+                    fc_i = float(self._rl_prev_contained[idx].item())
+                    rf_i = float(self._rl_last_rem_front_x[idx].item())
+                    if reg_i == 0:
+                        self._win_phys_light_succ.append(s)
+                        self._win_phys_light_finalc.append(fc_i)
+                    elif reg_i == 1:
+                        self._win_phys_nom_succ.append(s)
+                        if tier_i == 0 and s > 0.5:
+                            self._win_trip1_rem_front_nom.append(rf_i)
+                    else:
+                        self._win_phys_heavy_succ.append(s)
+                        self._win_phys_heavy_finalc.append(fc_i)
+                        if tier_i == 0 and s > 0.5:
+                            self._win_trip1_rem_front_heavy.append(rf_i)
             log = self.extras.setdefault("log", {})
             log["LocalRL/success_rate"] = sum(self._win_succ) / max(1, len(self._win_succ))
             log["LocalRL/unsafe_handoff_rate"] = sum(self._win_unsafe) / max(1, len(self._win_unsafe))
@@ -241,6 +397,8 @@ class TwoScoopLocalRLEnv(WheelLoaderGranularMultiCycleEnv):
             log["LocalRL/ep_return"] = sum(self._win_ret) / max(1, len(self._win_ret))
             log["LocalRL/max_contained"] = sum(self._win_maxc) / max(1, len(self._win_maxc))
             log["LocalRL/final_contained"] = sum(self._win_finalc) / max(1, len(self._win_finalc))
+            if self._win_overheap:
+                log["LocalRL/overheap_rate"] = sum(self._win_overheap) / len(self._win_overheap)
             log["LocalRL/final_x_gap_m"] = sum(self._win_xgap) / max(1, len(self._win_xgap))
             log["LocalRL/final_root_x_m"] = sum(self._win_root_x) / max(1, len(self._win_root_x))
             log["LocalRL/final_boom_rad"] = sum(self._win_boom) / max(1, len(self._win_boom))
@@ -256,6 +414,18 @@ class TwoScoopLocalRLEnv(WheelLoaderGranularMultiCycleEnv):
                 log["LocalRL/success_depleted_pile"] = sum(self._win_dep_succ) / len(self._win_dep_succ)
             if self._win_heavy_succ:
                 log["LocalRL/success_heavy_depleted"] = sum(self._win_heavy_succ) / len(self._win_heavy_succ)
+            if self._win_phys_light_succ:
+                log["LocalRL/success_phys_light"] = sum(self._win_phys_light_succ) / len(self._win_phys_light_succ)
+                log["LocalRL/finalc_phys_light"] = sum(self._win_phys_light_finalc) / len(self._win_phys_light_finalc)
+            if self._win_phys_nom_succ:
+                log["LocalRL/success_phys_nominal"] = sum(self._win_phys_nom_succ) / len(self._win_phys_nom_succ)
+            if self._win_phys_heavy_succ:
+                log["LocalRL/success_phys_heavy"] = sum(self._win_phys_heavy_succ) / len(self._win_phys_heavy_succ)
+                log["LocalRL/finalc_phys_heavy"] = sum(self._win_phys_heavy_finalc) / len(self._win_phys_heavy_finalc)
+            if self._win_trip1_rem_front_nom:
+                log["LocalRL/trip1_rem_front_x_nom"] = sum(self._win_trip1_rem_front_nom) / len(self._win_trip1_rem_front_nom)
+            if self._win_trip1_rem_front_heavy:
+                log["LocalRL/trip1_rem_front_x_heavy"] = sum(self._win_trip1_rem_front_heavy) / len(self._win_trip1_rem_front_heavy)
 
         super()._reset_idx(env_ids)
         if not self._rl_initialized or self._settled_pile_poses is None or len(env_ids) == 0:
@@ -444,12 +614,21 @@ class TwoScoopLocalRLEnv(WheelLoaderGranularMultiCycleEnv):
         self._entry_odom.reset(env_ids, root_local_all, yaw_all)
 
         # Estimate initial lip position for potential baseline.
+        self._rl_start_front_x[env_ids] = pstats["front_x"]
+        self._rl_last_rem_front_x[env_ids] = pstats["front_x"]
         est_lip_x = target_root_x + self._lip_offset_x_entry
         est_lip_y = target_root_y
-        target_x = torch.maximum(
-            pstats["front_x"] + 2.40,
-            torch.full_like(pstats["front_x"], 1.90 + self._lip_offset_x_entry),
-        )
+        if bool(self.cfg.enable_pile_face_preserve):
+            approach_off = float(self.cfg.pile_face_approach_offset_m)
+            target_x = torch.maximum(
+                pstats["front_x"] + approach_off,
+                torch.full_like(pstats["front_x"], 1.75 + self._lip_offset_x_entry),
+            )
+        else:
+            target_x = torch.maximum(
+                pstats["front_x"] + 2.40,
+                torch.full_like(pstats["front_x"], 1.90 + self._lip_offset_x_entry),
+            )
         target_y = pstats["front_y"]
         self._rl_prev_lip_dist[env_ids] = torch.hypot(target_x - est_lip_x, target_y - est_lip_y)
         curl_span_first = max(0.40, 0.40 - (float(self.cfg.handoff_clean_bucket_rad) - 0.08))
@@ -531,6 +710,24 @@ class TwoScoopLocalRLEnv(WheelLoaderGranularMultiCycleEnv):
         self._rl_last_act_steer[:] = self.actions[:, 1]
         self._rl_last_act_boom[:] = self.actions[:, 2]
         self._rl_last_act_bucket[:] = self.actions[:, 3]
+        # Track remaining pile front face outside bucket (exact SourceRecoverySetup._material_front_x()).
+        pos_local = self.cubes.data.body_pos_w.torch - self.scene.env_origins.unsqueeze(1)
+        px = pos_local[:, :, 0]
+        py = pos_local[:, :, 1]
+        rem_active = (
+            (~self._credited_delivery)
+            & (~self._in_hopper)
+            & (~self._contained)
+            & (px >= 5.6)
+            & (px <= 11.3)
+            & (py.abs() <= 1.9)
+        )
+        has_rem = rem_active.any(dim=-1)
+        rem_min_x = torch.where(rem_active, px, torch.full_like(px, 11.3)).amin(dim=-1)
+        circum_r = math.sqrt(3.0) * float(self.cfg.particle_collision_half_extent_m)
+        rem_front_x = torch.where(has_rem, rem_min_x - circum_r, torch.full_like(rem_min_x, 7.5))
+        aux["rem_front_x"] = rem_front_x
+        self._rl_last_rem_front_x[:] = rem_front_x
         later_trip = self._rl_required_loaded < 6
         clean_bkt_rad = torch.where(
             later_trip,
@@ -634,17 +831,34 @@ class TwoScoopLocalRLEnv(WheelLoaderGranularMultiCycleEnv):
 
         # 1. Purely potential-based approach reward into V-cycle scoop depth + anti-empty-retreat.
         root_x = root_local[:, 0]
-        target_x = torch.maximum(
-            pstats["front_x"] + 2.40,
-            torch.full_like(pstats["front_x"], 1.90 + self._lip_offset_x_entry),
-        )
+        if bool(self.cfg.enable_pile_face_preserve):
+            anchor_front = torch.where(self._rl_scenario_tier == 0, self._rl_start_front_x, pstats["front_x"])
+            target_x = torch.maximum(
+                anchor_front + float(self.cfg.pile_face_approach_offset_m),
+                torch.full_like(anchor_front, 1.75 + self._lip_offset_x_entry),
+            )
+        else:
+            target_x = torch.maximum(
+                pstats["front_x"] + 2.40,
+                torch.full_like(pstats["front_x"], 1.90 + self._lip_offset_x_entry),
+            )
         target_y = pstats["front_y"]
         lip_dist = torch.hypot(target_x - lip_local[:, 0], target_y - lip_local[:, 1])
         approach_curl_thresh = clean_bkt_rad + 0.27
-        approach_active = (
-            (self._rl_max_contained < self._rl_lift_gate)
-            | ((bucket_rad > approach_curl_thresh) & (root_x < float(self.cfg.handoff_min_root_x_m) + 0.65))
-        ).float()
+        if bool(self.cfg.enable_rim_safe_payload):
+            approach_active = (
+                (self._rl_max_contained < self._rl_lift_gate)
+                | (
+                    (self._rl_max_contained < int(self.cfg.fill_highwater_cap))
+                    & (bucket_rad > approach_curl_thresh)
+                    & (root_x < float(self.cfg.handoff_min_root_x_m) + 0.65)
+                )
+            ).float()
+        else:
+            approach_active = (
+                (self._rl_max_contained < self._rl_lift_gate)
+                | ((bucket_rad > approach_curl_thresh) & (root_x < float(self.cfg.handoff_min_root_x_m) + 0.65))
+            ).float()
         delta_dist = torch.clamp(self._rl_prev_lip_dist - lip_dist, -0.35, 0.35)
         r_approach = float(self.cfg.rew_approach_scale) * delta_dist * approach_active
         empty_retreat = (self._rl_max_contained == 0) & (dx_local < -0.10)
@@ -714,7 +928,7 @@ class TwoScoopLocalRLEnv(WheelLoaderGranularMultiCycleEnv):
         # All potentials update every step to prevent gate-crossing reward spikes.
         has_load = contained >= self._rl_required_loaded
         lift_unlocked = has_load.float()
-        fill_scale = torch.clamp(contained.float() / 24.0, 0.45, 1.35)
+        fill_scale = torch.clamp(contained.float() / 24.0, 0.45, float(self.cfg.fill_scale_max))
 
         # Saturate curl_prog at the configured carry target (-0.80 rad unified across trips).
         curl_span = torch.clamp(0.40 - (clean_bkt_rad - 0.08), min=0.40)
@@ -868,6 +1082,21 @@ class TwoScoopLocalRLEnv(WheelLoaderGranularMultiCycleEnv):
             + float(self.cfg.rew_success_clean_posture) * clean_posture
             + float(self.cfg.rew_success_time_bonus) * remaining_frac
         )
+        if bool(self.cfg.enable_pile_face_preserve):
+            full_pile_f = (self._rl_scenario_tier == 0).float()
+            rem_front_x = aux["rem_front_x"]
+            front_excess_step = (rem_front_x - float(self.cfg.pile_face_max_front_x_m)).clamp_min(0.0)
+            r_pile_face_step = float(self.cfg.rew_pile_face_excess_step) * front_excess_step * full_pile_f
+            handoff_thr = float(self.cfg.pile_face_handoff_front_x_m)
+            face_ok = (rem_front_x <= handoff_thr).float()
+            face_over = (rem_front_x - handoff_thr).clamp(0.0, 0.75)
+            r_pile_face_term = (succeeded_now.float() * full_pile_f) * (
+                float(self.cfg.rew_pile_face_preserve_bonus) * face_ok
+                + float(self.cfg.rew_pile_face_bulldoze_penalty) * face_over
+            )
+        else:
+            r_pile_face_step = torch.zeros_like(r_success)
+            r_pile_face_term = torch.zeros_like(r_success)
         r_unsafe_term = self._rl_unsafe_handoff.float() * float(self.cfg.rew_unsafe_handoff)
         r_safety_term = safety_bad.float() * float(self.cfg.rew_safety_violation)
 
@@ -902,6 +1131,8 @@ class TwoScoopLocalRLEnv(WheelLoaderGranularMultiCycleEnv):
             + r_steer
             + r_smooth
             + r_step
+            + r_pile_face_step
+            + r_pile_face_term
             + r_success
             + r_unsafe_term
             + r_safety_term

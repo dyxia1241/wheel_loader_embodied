@@ -41,6 +41,9 @@ def _parse_args() -> argparse.Namespace:
     )
     parser.add_argument("--report", type=Path, required=True)
     parser.add_argument("--policy-device", type=str, default="cuda:0")
+    parser.add_argument("--granule-mass-kg", type=float, default=None)
+    parser.add_argument("--granule-static-friction", type=float, default=None)
+    parser.add_argument("--granule-dynamic-friction", type=float, default=None)
     AppLauncher.add_app_launcher_args(parser)
     args = parser.parse_args()
     args.headless = True
@@ -344,6 +347,30 @@ def main() -> None:
     env_cfg = TwoScoopTransferEnvCfg()
     env_cfg.seed = int(seeds[0])
     env_cfg.sim.device = "cuda:0"
+    if (
+        args.granule_mass_kg is not None
+        or args.granule_static_friction is not None
+        or args.granule_dynamic_friction is not None
+    ):
+        from copy import deepcopy
+        import isaaclab.sim as sim_utils
+
+        for obj_cfg in env_cfg.scene.payload_cubes.rigid_objects.values():
+            obj_cfg.spawn = deepcopy(obj_cfg.spawn)
+            if args.granule_mass_kg is not None:
+                obj_cfg.spawn.mass_props = sim_utils.MassPropertiesCfg(mass=float(args.granule_mass_kg))
+            if (
+                args.granule_static_friction is not None
+                or args.granule_dynamic_friction is not None
+            ):
+                mat = deepcopy(obj_cfg.spawn.physics_material)
+                if args.granule_static_friction is not None:
+                    mat.static_friction = float(args.granule_static_friction)
+                if args.granule_dynamic_friction is not None:
+                    mat.dynamic_friction = float(args.granule_dynamic_friction)
+                obj_cfg.spawn.physics_material = mat
+        if args.granule_mass_kg is not None:
+            env_cfg.particle_mass_kg = float(args.granule_mass_kg)
     if stress_mode:
         env_cfg.target_cycles = int(args.cycles)
         env_cfg.episode_length_s = float(args.episode_length_s or max(300.0, 95.0 * int(args.cycles)))
@@ -352,6 +379,28 @@ def main() -> None:
     else:
         env = gym.make(TWO_SCOOP_TRANSFER_TASK_ID, cfg=env_cfg)
         task = env.unwrapped
+
+    if (
+        args.granule_mass_kg is not None
+        or args.granule_static_friction is not None
+        or args.granule_dynamic_friction is not None
+    ):
+        rb_mass = float(task.cubes.data.body_mass.torch.mean().item())
+        mats_raw = task.cubes.root_view.get_material_properties()
+        import numpy as _np
+        rb_mats = _np.asarray(mats_raw.numpy() if hasattr(mats_raw, "numpy") else mats_raw, dtype=_np.float32)
+        rb_sf = float(rb_mats[..., 0].mean())
+        rb_df = float(rb_mats[..., 1].mean())
+        print(
+            f"[eval_rl] Verified granule physics: mass={rb_mass:.2f} kg, sf={rb_sf:.2f}, df={rb_df:.2f}",
+            flush=True,
+        )
+        if args.granule_mass_kg is not None and abs(rb_mass - float(args.granule_mass_kg)) > 0.05:
+            raise RuntimeError(f"Granule mass override failed: got {rb_mass:.3f} vs {args.granule_mass_kg}")
+        if args.granule_static_friction is not None and abs(rb_sf - float(args.granule_static_friction)) > 0.02:
+            raise RuntimeError(f"Granule sf override failed: got {rb_sf:.3f} vs {args.granule_static_friction}")
+        if args.granule_dynamic_friction is not None and abs(rb_df - float(args.granule_dynamic_friction)) > 0.02:
+            raise RuntimeError(f"Granule df override failed: got {rb_df:.3f} vs {args.granule_dynamic_friction}")
 
     bucket_corners = torch.tensor(
         [

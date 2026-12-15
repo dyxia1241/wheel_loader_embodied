@@ -115,6 +115,7 @@ class TwoScoopLocalRLEnvCfg(TwoScoopTransferEnvCfg):
     rew_fill_highwater_high: float = 0.85
     fill_highwater_knee: int = 24
     fill_highwater_cap: int = 36
+    fill_scale_max: float = 1.35
     overheap_start_stones: int = 38
     rew_overheap_step: float = -0.25
     rew_overheap_handoff_per_stone: float = -3.50
@@ -135,6 +136,19 @@ class TwoScoopLocalRLEnvCfg(TwoScoopTransferEnvCfg):
     rew_success_clean_posture: float = 22.0
     rew_success_time_bonus: float = 28.0
 
+    # Stage 3B opt-in per-env stratified granule physics domain randomization
+    # (default False preserves Stage 2D RL-v17 behavior identically).
+    enable_physics_dr: bool = False
+    physics_dr_light_frac: float = 0.25
+    physics_dr_nominal_frac: float = 0.42
+    physics_dr_light_mass_range_kg: tuple[float, float] = (2.0, 2.9)
+    physics_dr_light_sf_range: tuple[float, float] = (0.18, 0.30)
+    physics_dr_nominal_mass_range_kg: tuple[float, float] = (3.0, 4.1)
+    physics_dr_nominal_sf_range: tuple[float, float] = (0.32, 0.50)
+    physics_dr_heavy_mass_range_kg: tuple[float, float] = (4.2, 5.6)
+    physics_dr_heavy_sf_range: tuple[float, float] = (0.52, 0.80)
+    physics_dr_df_ratio: float = 0.76
+
     # Safety, high-margin apron-skimming, premature-lift, smoothness, and time costs (10 Hz / 280 steps).
     lip_clearance_warn_m: float = 0.025
     rew_lip_scrape_scale: float = -2.00
@@ -150,5 +164,38 @@ class TwoScoopLocalRLEnvCfg(TwoScoopTransferEnvCfg):
     rew_action_rate: float = -0.12
     rew_step_cost: float = -0.045
 
+    # Stage 3B opt-in multi-cycle pile-face preservation on full (Trip-1) piles:
+    # prevents over-penetration bulldozing of non-slumping rough/heavy rock faces
+    # past the frozen ClearSourceEntryController's reach for Trip 2.
+    enable_pile_face_preserve: bool = False
+    pile_face_approach_offset_m: float = 2.05
+    pile_face_max_front_x_m: float = 6.80
+    pile_face_handoff_front_x_m: float = 6.85
+    rew_pile_face_excess_step: float = -2.50
+    rew_pile_face_preserve_bonus: float = 20.0
+    rew_pile_face_bulldoze_penalty: float = -55.0
 
-__all__ = ["TwoScoopLocalRLEnvCfg", "TwoScoopLocalRLSceneCfg"]
+    # Stage 3B-v2 opt-in rim-safe payload ceiling & deep carry-curl discipline
+    # (default False preserves RL-v17 / RL-v18 / RL-v18b identically).
+    enable_rim_safe_payload: bool = False
+
+
+def apply_rim_safe_payload_cfg(cfg: TwoScoopLocalRLEnvCfg) -> TwoScoopLocalRLEnvCfg:
+    """Apply locked Stage 3B-v2 rim-safe payload sweet spot (peak 24-27, penalize >29) & deep curl."""
+    cfg.enable_rim_safe_payload = True
+    cfg.fill_highwater_knee = 22
+    cfg.fill_highwater_cap = 27
+    cfg.fill_scale_max = 1.15
+    cfg.rew_success_per_stone = 2.60
+    cfg.rew_success_stone_cap = 28
+    cfg.overheap_start_stones = 29
+    cfg.rew_overheap_step = -0.15
+    cfg.rew_overheap_handoff_per_stone = -3.50
+    cfg.handoff_clean_bucket_rad = -0.76
+    cfg.handoff_clean_bucket_rad_later = -0.76
+    cfg.handoff_max_bucket_cmd = -0.76
+    cfg.handoff_max_bucket_cmd_later = -0.76
+    return cfg
+
+
+__all__ = ["TwoScoopLocalRLEnvCfg", "TwoScoopLocalRLSceneCfg", "apply_rim_safe_payload_cfg"]

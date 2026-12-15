@@ -139,6 +139,27 @@ class Stage3AStressSuiteTests(unittest.TestCase):
                     places=6,
                 )
 
+    def test_rim_safe_payload_cfg_is_opt_in_and_locks_bounds(self) -> None:
+        try:
+            from wheel_loader_task.two_scoop_local_rl_env_cfg import (
+                TwoScoopLocalRLEnvCfg,
+                apply_rim_safe_payload_cfg,
+            )
+        except ImportError:
+            self.skipTest("Isaac Lab not available in this Python environment.")
+
+        default_cfg = TwoScoopLocalRLEnvCfg()
+        self.assertFalse(default_cfg.enable_rim_safe_payload)
+        self.assertEqual(default_cfg.overheap_start_stones, 38)
+        self.assertAlmostEqual(default_cfg.handoff_clean_bucket_rad, -0.72, places=6)
+
+        rim_cfg = apply_rim_safe_payload_cfg(TwoScoopLocalRLEnvCfg())
+        self.assertTrue(rim_cfg.enable_rim_safe_payload)
+        self.assertEqual(rim_cfg.fill_highwater_cap, 27)
+        self.assertEqual(rim_cfg.overheap_start_stones, 29)
+        self.assertLessEqual(rim_cfg.handoff_clean_bucket_rad, -0.76)
+        self.assertGreater(rim_cfg.handoff_max_bucket_cmd, rim_cfg.policy_min_bucket_action)
+
 
 if __name__ == "__main__":
     unittest.main()
