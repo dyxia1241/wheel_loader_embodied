@@ -1,6 +1,6 @@
 # 新平台一键配环境与全链路复现指南
 
-> 面向换机后的开发者或新的 Agent：只看本仓库即可完整重建仿真环境、恢复 5/5 零违规纯机载视觉里程碑，并继续推进第三阶段泛化实验。
+> 面向换机后的开发者或新的 Agent：只看本仓库即可完整重建仿真环境，免重训复现 **阶段 2D（5/5 零违规 + 6 铲视频）**、**阶段 3A（45 场四维泛化压测 39/45）** 和 **阶段 3B-v1（45 场压测 40/45）**，也可从零重训并继续推进阶段 3C（ROS 2 对齐）。
 
 ---
 
@@ -46,6 +46,7 @@ cd wheel_loader_ros2_gazebo
 ```bash
 cd isaaclab
 ../../env_act/bin/python tests/test_two_scoop_act.py
+../../env_act/bin/python tests/test_stage3_stress_suite.py
 ../../IsaacLab/env_isaaclab/bin/python tests/test_two_scoop_local_rl.py
 ../../IsaacLab/env_isaaclab/bin/python tests/test_two_scoop_modeling_and_planner.py
 cd ..
@@ -53,25 +54,43 @@ cd ..
 
 ---
 
-## 2. 恢复阶段 2D 最佳权重包（免重训直接复现 5/5 与 6 铲视频）
+## 2. 恢复核心权重与示范包（免重训直接复现 2D / 3A / 3B-v1）
 
-核心权重与 52 条 4 铲示范数据已托管在个人私有 Hugging Face 模型库 `dyxia1241/wheel-loader-embodied-stage2d`（`wheel_loader_stage2d_5of5_bundle.tar.gz`，**244 MB**，SHA-256: `240a8d43974fe0f8cf73e38c887b11983835ce8dbfff66134b9cb1659dbf57a1`）。在新机器仓库根目录执行：
+核心权重与示范包均托管在个人私有 Hugging Face 模型库 `dyxia1241/wheel-loader-embodied-stage2d`（共两份独立可移植压缩包，零软链、含 SHA-256 校验）：
+
+1. **阶段 2D 权重包**（干净 5/5 与 3A 基线）：`wheel_loader_stage2d_5of5_bundle.tar.gz`（**244 MB**，SHA-256: `240a8d43974fe0f8cf73e38c887b11983835ce8dbfff66134b9cb1659dbf57a1`）
+2. **阶段 3B-v1 权重包**（45 场压测最佳 40/45 + 52 铲三工况示范）：`wheel_loader_stage3b_v1_40of45_bundle.tar.gz`（**239 MB**，SHA-256: `55b6116a4a3d1a393ef047d50c2696cbe91bc8c254a5bd826654571184110e53`）
+
+在新机器仓库根目录执行：
 
 ```bash
 cd ~/manip_research/wheel_loader_ros2_gazebo
 ../env_act/bin/hf auth login
+
+# 1) 阶段 2D（5/5 基线 + 3A 压测基线）
 ../env_act/bin/hf download dyxia1241/wheel-loader-embodied-stage2d \
   wheel_loader_stage2d_5of5_bundle.tar.gz \
   wheel_loader_stage2d_5of5_bundle.tar.gz.sha256 \
   --local-dir .
 sha256sum -c wheel_loader_stage2d_5of5_bundle.tar.gz.sha256
 tar -xzf wheel_loader_stage2d_5of5_bundle.tar.gz
+
+# 2) 阶段 3B-v1（40/45 压测最佳 + 多物理老师与 52 条多物理示范）
+../env_act/bin/hf download dyxia1241/wheel-loader-embodied-stage2d \
+  wheel_loader_stage3b_v1_40of45_bundle.tar.gz \
+  wheel_loader_stage3b_v1_40of45_bundle.tar.gz.sha256 \
+  --local-dir .
+sha256sum -c wheel_loader_stage3b_v1_40of45_bundle.tar.gz.sha256
+tar -xzf wheel_loader_stage3b_v1_40of45_bundle.tar.gz
 ```
 
 解压后会自动就位到：
-- `runs/two_scoop_act_rl_v17_4cyc_n10_clamp_rgb/`（5/5 零违规纯机载视觉策略 `best.pt` + `training_report.json`）
-- `runs/two_scoop_local_rl_v17/`（特权 RL 老师 `model_120.pt` + `actor_inference.pt`）
-- `runs/two_scoop_rl_v17_demos_4cyc/`（13 组 × 4 铲共 52 条一次过示范数据）
+- `runs/two_scoop_act_rl_v17_4cyc_n10_clamp_rgb/`（阶段 2D 5/5 零违规纯机载视觉策略 `best.pt` + `training_report.json`）
+- `runs/two_scoop_local_rl_v17/`（阶段 2D 特权 RL 老师 `model_120.pt` + `actor_inference.pt`）
+- `runs/two_scoop_rl_v17_demos_4cyc/`（阶段 2D 13 组 × 4 铲共 52 条一次过示范数据）
+- `runs/two_scoop_act_stage3b_dr_rgb/`（阶段 3B-v1 40/45 抗扰纯机载视觉策略 `best.pt` + `training_report.json`）
+- `runs/two_scoop_local_rl_v18b_physdr/`（阶段 3B-v1 物理域随机化 RL 老师 `model_50.pt` + `actor_inference.pt`）
+- `runs/two_scoop_rl_v18b_demos_stage3b_merged/`（阶段 3B-v1 52 条三工况自包含示范，已解引用为真实 `.npz`）
 
 > 跨机路径兼容：`serve_two_scoop_act.py` 会自动把旧机器路径回退到 `training_report.json` 同目录的 `best.pt`，同时严格校验 SHA-256 哈希。
 
@@ -129,9 +148,51 @@ sleep 3
 wait "$SERVER_PID"
 ```
 
+### C. 复现阶段 3A 四维泛化压测（9 组扰动 × 5 冻结场景 = 45 场，目标：39/45、3 违规）
+
+串行调度脚本会自动按批启停纯 CPU 推理服务与 Isaac Sim（零 GPU 进程重叠），支持 `--resume` 断点续跑与 `--profiles` 单项冒烟：
+
+```bash
+cd ~/manip_research/wheel_loader_ros2_gazebo
+../env_act/bin/python isaaclab/scripts/run_stage3a_stress_suite.py \
+  --training-report runs/two_scoop_act_rl_v17_4cyc_n10_clamp_rgb/training_report.json \
+  --output-dir /tmp/repro_stage3a_stress_runs \
+  --summary-output /tmp/repro_stage3a_stress_summary.json \
+  --resume
+```
+
+### D. 复现阶段 3B-v1 双标尺评测（干净 5 场 + 45 场压测，目标：压测 40/45、均送达 58.07）
+
+```bash
+cd ~/manip_research/wheel_loader_ros2_gazebo
+
+# 1) 标尺 1：干净 5 组冻结基准（目标：4/5，均 49.8）
+SOCK=/tmp/wheel_loader_two_scoop_act_s3b_clean.sock
+rm -f "$SOCK"
+../env_act/bin/python isaaclab/scripts/serve_two_scoop_act.py \
+  --training-report runs/two_scoop_act_stage3b_dr_rgb/training_report.json \
+  --socket "$SOCK" \
+  --report /tmp/repro_stage3b_clean_server.json \
+  --threads 4 &
+SERVER_PID=$!
+sleep 3
+../IsaacLab/env_isaaclab/bin/python isaaclab/scripts/eval_two_scoop_act.py \
+  --socket "$SOCK" \
+  --output /tmp/repro_stage3b_clean_5seed_eval.json
+wait "$SERVER_PID"
+
+# 2) 标尺 2：45 场四维压测（目标：40/45，均 58.07）
+../env_act/bin/python isaaclab/scripts/run_stage3a_stress_suite.py \
+  --training-report runs/two_scoop_act_stage3b_dr_rgb/training_report.json \
+  --baseline-eval /tmp/repro_stage3b_clean_5seed_eval.json \
+  --output-dir /tmp/repro_stage3b_stress_runs \
+  --summary-output /tmp/repro_stage3b_stress_summary.json \
+  --resume
+```
+
 ---
 
-## 4. 从零重训全链路（无需预训练包也可复现）
+## 4. 从零重训阶段 2D 全链路（无需预训练包也可复现）
 
 按严格串行顺序执行（单次只跑一个 GPU 任务）：
 
@@ -159,11 +220,87 @@ cd ~/manip_research/wheel_loader_ros2_gazebo
   --action-clamp-train-bounds \
   --output-dir runs/two_scoop_act_rgb_repro
 
-#    同条件屏蔽相机对照组（仅换 --mode masked_camera_robot_state）
+#    同条件屏蔽相机对照组（仅换 --mode masked_rgb_and_robot_state）
 ../env_act/bin/python isaaclab/scripts/train_two_scoop_act.py \
   --dataset-dir runs/two_scoop_rl_demos_4cyc_repro \
-  --mode masked_camera_robot_state \
+  --mode masked_rgb_and_robot_state \
   --steps 10000 --batch-size 16 --n-action-steps 10 \
   --action-clamp-train-bounds \
   --output-dir runs/two_scoop_act_masked_repro
+```
+
+---
+
+## 5. 从零重训阶段 3B 抗扰策略与轻量对照（严格串行）
+
+```bash
+cd ~/manip_research/wheel_loader_ros2_gazebo
+
+# 1) 物理域随机化 RL 老师：先热启 150 轮物理 DR，再叠加首铲料面保护微调 100 轮（取 model_50.pt）
+../IsaacLab/env_isaaclab/bin/python isaaclab/scripts/train_two_scoop_local_rl.py \
+  --num-envs 48 --max-iterations 150 --steps-per-env 64 --seed 108 \
+  --lr 1e-4 --entropy-coef 0.004 --init-noise-std 0.18 \
+  --warm-start runs/two_scoop_local_rl_v17/model_120.pt \
+  --physics-dr \
+  --output-dir runs/two_scoop_local_rl_v18_physdr_repro
+
+../IsaacLab/env_isaaclab/bin/python isaaclab/scripts/train_two_scoop_local_rl.py \
+  --num-envs 48 --max-iterations 100 --steps-per-env 64 --seed 44 \
+  --lr 2e-4 --entropy-coef 0.004 --init-noise-std 0.25 \
+  --warm-start runs/two_scoop_local_rl_v18_physdr_repro/model_150.pt \
+  --physics-dr --preserve-pile-face \
+  --output-dir runs/two_scoop_local_rl_v18b_physdr_repro
+
+# 2) 单一老师采集三工况隔离示范（避开测试集 42..46，物理参数落在训练 DR 内且异于压测极值）
+../IsaacLab/env_isaaclab/bin/python isaaclab/scripts/collect_two_scoop_local_demos.py \
+  --seeds 300 301 302 303 304 305 306 307 --cycles 4 --target-verified-seeds 6 \
+  --teacher-rl-run-dir runs/two_scoop_local_rl_v18b_physdr_repro \
+  --teacher-rl-checkpoint runs/two_scoop_local_rl_v18b_physdr_repro/model_50.pt \
+  --output-dir runs/two_scoop_rl_v18b_demos_nom_repro
+
+../IsaacLab/env_isaaclab/bin/python isaaclab/scripts/collect_two_scoop_local_demos.py \
+  --seeds 320 321 322 323 324 325 326 327 328 329 --cycles 2 --target-verified-seeds 7 \
+  --granule-mass-kg 4.9 --granule-static-friction 0.66 --granule-dynamic-friction 0.52 \
+  --teacher-rl-run-dir runs/two_scoop_local_rl_v18b_physdr_repro \
+  --teacher-rl-checkpoint runs/two_scoop_local_rl_v18b_physdr_repro/model_50.pt \
+  --output-dir runs/two_scoop_rl_v18b_demos_heavy_repro
+
+../IsaacLab/env_isaaclab/bin/python isaaclab/scripts/collect_two_scoop_local_demos.py \
+  --seeds 340 341 342 343 344 345 346 347 348 349 --cycles 2 --target-verified-seeds 7 \
+  --granule-mass-kg 2.5 --granule-static-friction 0.25 --granule-dynamic-friction 0.19 \
+  --teacher-rl-run-dir runs/two_scoop_local_rl_v18b_physdr_repro \
+  --teacher-rl-checkpoint runs/two_scoop_local_rl_v18b_physdr_repro/model_50.pt \
+  --output-dir runs/two_scoop_rl_v18b_demos_light_repro
+
+# 3) 合并 52 条三工况示范（使用 isaaclab/two_scoop_act.py 内置 merge_demo_datasets）
+../env_act/bin/python -c "
+from pathlib import Path
+import sys
+sys.path.insert(0, 'isaaclab')
+from two_scoop_act import merge_demo_datasets
+merge_demo_datasets(
+    [
+        Path('runs/two_scoop_rl_v18b_demos_nom_repro'),
+        Path('runs/two_scoop_rl_v18b_demos_heavy_repro'),
+        Path('runs/two_scoop_rl_v18b_demos_light_repro'),
+    ],
+    Path('runs/two_scoop_rl_v18b_demos_stage3b_merged_repro'),
+)
+"
+
+# 4) 开启训练期视觉与局部里程增强蒸馏 3B-v1 纯视觉策略（单卡约 7 分钟）
+../env_act/bin/python isaaclab/scripts/train_two_scoop_act.py \
+  --dataset-dir runs/two_scoop_rl_v18b_demos_stage3b_merged_repro \
+  --mode rgb_and_robot_state \
+  --steps 12000 --batch-size 16 --n-action-steps 10 \
+  --action-clamp-train-bounds --aug-vision --aug-odom \
+  --output-dir runs/two_scoop_act_stage3b_dr_rgb_repro
+
+# 可选轻量收口对照（无需重训 RL、无需重新采数，直接对 2D 原 52 铲单峰示范加增强，约 7 分钟）：
+../env_act/bin/python isaaclab/scripts/train_two_scoop_act.py \
+  --dataset-dir runs/two_scoop_rl_v17_demos_4cyc \
+  --mode rgb_and_robot_state \
+  --steps 12000 --batch-size 16 --n-action-steps 10 \
+  --action-clamp-train-bounds --aug-vision --aug-odom \
+  --output-dir runs/two_scoop_act_v17_aug_only_rgb
 ```
