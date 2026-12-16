@@ -10,9 +10,12 @@ find_package(ament_cmake_python REQUIRED)
 find_package(rclcpp REQUIRED)
 find_package(rclpy REQUIRED)
 find_package(std_msgs REQUIRED)
+find_package(std_srvs REQUIRED)
 find_package(geometry_msgs REQUIRED)
 find_package(sensor_msgs REQUIRED)
 find_package(nav_msgs REQUIRED)
+
+ament_python_install_package(${PROJECT_NAME})
 
 # C++ teleop node
 add_executable(wheel_loader_teleop src/wheel_loader_teleop.cpp)
@@ -44,6 +47,8 @@ install(PROGRAMS
   scripts/odom_tf_publisher.py
   scripts/articulated_controller.py
   scripts/articulated_teleop.py
+  scripts/vision_scoop_policy_node.py
+  scripts/verify_gazebo_vision_closed_loop.py
   DESTINATION lib/${PROJECT_NAME}
 )
 

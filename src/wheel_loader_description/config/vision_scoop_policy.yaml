@@ -1,0 +1,46 @@
+vision_scoop_policy_node:
+  ros__parameters:
+    # IPC endpoint served by isaaclab/scripts/serve_two_scoop_act.py (pure CPU)
+    act_socket_path: "/tmp/wheel_loader_two_scoop_act_ros2.sock"
+    act_socket_timeout_s: 5.0
+
+    # Existing Gazebo / ros2_control topics
+    camera_topic: "/camera"
+    joint_states_topic: "/joint_states"
+    odom_topic: "/model/wheel_loader/odometry"
+    wheel_cmd_topic: "/wheel_velocity_controller/commands"
+    articulation_cmd_topic: "/articulation_velocity_controller/commands"
+    boom_cmd_topic: "/boom_position_controller/commands"
+    bucket_cmd_topic: "/bucket_position_controller/commands"
+    status_topic: "/vision_scoop_policy/status"
+
+    # Control rate & startup safety (default false; enable via /vision_scoop_policy/set_enabled)
+    control_hz: 30.0
+    auto_start: false
+    shutdown_server_on_exit: false
+    twist_in_body_frame: true
+
+    # Hard physical safety clamps inside URDF / wheel_loader_controllers.yaml limits
+    min_wheel_vel_rad_s: -1.05
+    max_wheel_vel_rad_s: 1.05
+    min_steering_rad: -0.48
+    max_steering_rad: 0.48
+    min_steering_vel_rad_s: -1.50
+    max_steering_vel_rad_s: 1.50
+    hard_steering_limit_rad: 0.610865
+    steering_kp: 3.0
+    steering_deadband_rad: 0.005
+    min_boom_rad: -0.15
+    max_boom_rad: 0.65
+    min_bucket_rad: -0.98
+    max_bucket_rad: 0.72
+
+    # Hydraulic slew-rate smoothing (rad/s)
+    max_boom_rate_rad_s: 0.60
+    max_bucket_rate_rad_s: 0.90
+
+    # Stale-sensor watchdogs & frozen 28 s local-scoop episode budget
+    max_camera_age_s: 0.50
+    max_joint_state_age_s: 0.50
+    max_odom_age_s: 0.50
+    max_episode_duration_s: 28.0

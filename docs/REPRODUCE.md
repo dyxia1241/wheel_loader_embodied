@@ -1,6 +1,6 @@
 # 新平台一键配环境与全链路复现指南
 
-> 面向换机后的开发者或新的 Agent：只看本仓库即可完整重建仿真环境，免重训复现 **阶段 2D（5/5 零违规 + 6 铲视频）**、**阶段 3A（45 场四维泛化压测 39/45）** 和 **阶段 3B-v1（45 场压测 40/45）**，也可从零重训并继续推进阶段 3C（ROS 2 对齐）。
+> 面向换机后的开发者或新的 Agent：只看本仓库即可完整重建仿真环境，免重训复现 **阶段 2D（5/5 零违规 + 6 铲视频）**、**阶段 3A（45 场压测 39/45）**、**阶段 3B-v1 / 3B-v3（45 场压测均 40/45）** 与 **阶段 3C（ROS 2 Humble + 无头 Gazebo 纯 CPU 实时视觉闭环）**，也可从零重训全部模型。
 
 ---
 
@@ -46,7 +46,7 @@ cd wheel_loader_ros2_gazebo
 ```bash
 cd isaaclab
 ../../env_act/bin/python tests/test_two_scoop_act.py
-../../env_act/bin/python tests/test_stage3_stress_suite.py
+../../IsaacLab/env_isaaclab/bin/python tests/test_stage3_stress_suite.py
 ../../IsaacLab/env_isaaclab/bin/python tests/test_two_scoop_local_rl.py
 ../../IsaacLab/env_isaaclab/bin/python tests/test_two_scoop_modeling_and_planner.py
 cd ..
@@ -54,12 +54,13 @@ cd ..
 
 ---
 
-## 2. 恢复核心权重与示范包（免重训直接复现 2D / 3A / 3B-v1）
+## 2. 恢复核心权重与示范包（免重训直接复现 2D / 3A / 3B-v1 / 3B-v3 / 3C）
 
-核心权重与示范包均托管在个人私有 Hugging Face 模型库 `dyxia1241/wheel-loader-embodied-stage2d`（共两份独立可移植压缩包，零软链、含 SHA-256 校验）：
+核心权重与示范包均托管在个人私有 Hugging Face 模型库 `dyxia1241/wheel-loader-embodied-stage2d`（共三份独立可移植压缩包，零软链、含 SHA-256 校验）：
 
 1. **阶段 2D 权重包**（干净 5/5 与 3A 基线）：`wheel_loader_stage2d_5of5_bundle.tar.gz`（**244 MB**，SHA-256: `240a8d43974fe0f8cf73e38c887b11983835ce8dbfff66134b9cb1659dbf57a1`）
-2. **阶段 3B-v1 权重包**（45 场压测最佳 40/45 + 52 铲三工况示范）：`wheel_loader_stage3b_v1_40of45_bundle.tar.gz`（**239 MB**，SHA-256: `55b6116a4a3d1a393ef047d50c2696cbe91bc8c254a5bd826654571184110e53`）
+2. **阶段 3B-v1 权重包**（45 场压测最佳 40/45，均产率 58.07 + 52 铲三工况示范）：`wheel_loader_stage3b_v1_40of45_bundle.tar.gz`（**239 MB**，SHA-256: `55b6116a4a3d1a393ef047d50c2696cbe91bc8c254a5bd826654571184110e53`）
+3. **阶段 3B-v3 轻量权重包**（单峰示范+仅视觉/里程增强消融，45 场压测 40/45，延迟/里程/视觉 30/30 零违规）：`wheel_loader_stage3b_v3_aug_only_40of45_bundle.tar.gz`（**67 MB**，SHA-256: `77132dc2b6170b8f1e7562eb5aa65deba740fcfacf5a869ef8a6fd651b4ecffc`）
 
 在新机器仓库根目录执行：
 
@@ -82,6 +83,14 @@ tar -xzf wheel_loader_stage2d_5of5_bundle.tar.gz
   --local-dir .
 sha256sum -c wheel_loader_stage3b_v1_40of45_bundle.tar.gz.sha256
 tar -xzf wheel_loader_stage3b_v1_40of45_bundle.tar.gz
+
+# 3) 阶段 3B-v3（仅视觉/里程增强消融，40/45，延迟/里程/视觉 30/30 满分）
+../env_act/bin/hf download dyxia1241/wheel-loader-embodied-stage2d \
+  wheel_loader_stage3b_v3_aug_only_40of45_bundle.tar.gz \
+  wheel_loader_stage3b_v3_aug_only_40of45_bundle.tar.gz.sha256 \
+  --local-dir .
+sha256sum -c wheel_loader_stage3b_v3_aug_only_40of45_bundle.tar.gz.sha256
+tar -xzf wheel_loader_stage3b_v3_aug_only_40of45_bundle.tar.gz
 ```
 
 解压后会自动就位到：
@@ -91,6 +100,7 @@ tar -xzf wheel_loader_stage3b_v1_40of45_bundle.tar.gz
 - `runs/two_scoop_act_stage3b_dr_rgb/`（阶段 3B-v1 40/45 抗扰纯机载视觉策略 `best.pt` + `training_report.json`）
 - `runs/two_scoop_local_rl_v18b_physdr/`（阶段 3B-v1 物理域随机化 RL 老师 `model_50.pt` + `actor_inference.pt`）
 - `runs/two_scoop_rl_v18b_demos_stage3b_merged/`（阶段 3B-v1 52 条三工况自包含示范，已解引用为真实 `.npz`）
+- `runs/two_scoop_act_v17_aug_only_rgb/`（阶段 3B-v3 仅视觉/里程增强消融策略 `best.pt` + `training_report.json`）
 
 > 跨机路径兼容：`serve_two_scoop_act.py` 会自动把旧机器路径回退到 `training_report.json` 同目录的 `best.pt`，同时严格校验 SHA-256 哈希。
 
@@ -150,27 +160,29 @@ wait "$SERVER_PID"
 
 ### C. 复现阶段 3A 四维泛化压测（9 组扰动 × 5 冻结场景 = 45 场，目标：39/45、3 违规）
 
-串行调度脚本会自动按批启停纯 CPU 推理服务与 Isaac Sim（零 GPU 进程重叠），支持 `--resume` 断点续跑与 `--profiles` 单项冒烟：
+串行调度脚本会自动按批启停纯 CPU 推理服务与 Isaac Sim（零 GPU 进程重叠），支持 `--resume` 断点续跑与 `--profiles` 单项冒烟（注意在 `isaaclab/` 子目录下用 `env_isaaclab` 启动调度脚本，避免同名目录遮蔽 `isaaclab` 包）：
 
 ```bash
-cd ~/manip_research/wheel_loader_ros2_gazebo
-../env_act/bin/python isaaclab/scripts/run_stage3a_stress_suite.py \
-  --training-report runs/two_scoop_act_rl_v17_4cyc_n10_clamp_rgb/training_report.json \
+cd ~/manip_research/wheel_loader_ros2_gazebo/isaaclab
+../../IsaacLab/env_isaaclab/bin/python scripts/run_stage3a_stress_suite.py \
+  --training-report ../runs/two_scoop_act_rl_v17_4cyc_n10_clamp_rgb/training_report.json \
   --output-dir /tmp/repro_stage3a_stress_runs \
   --summary-output /tmp/repro_stage3a_stress_summary.json \
   --resume
+cd ..
 ```
 
-### D. 复现阶段 3B-v1 双标尺评测（干净 5 场 + 45 场压测，目标：压测 40/45、均送达 58.07）
+### D. 复现阶段 3B-v1 与 3B-v3 双标尺评测（压测目标均为 40/45）
 
 ```bash
 cd ~/manip_research/wheel_loader_ros2_gazebo
 
-# 1) 标尺 1：干净 5 组冻结基准（目标：4/5，均 49.8）
+# 1) 标尺 1：干净 5 组冻结基准（将 TRAINING_REPORT 换为 two_scoop_act_v17_aug_only_rgb 即测 3B-v3）
+TRAINING_REPORT=runs/two_scoop_act_stage3b_dr_rgb/training_report.json
 SOCK=/tmp/wheel_loader_two_scoop_act_s3b_clean.sock
 rm -f "$SOCK"
 ../env_act/bin/python isaaclab/scripts/serve_two_scoop_act.py \
-  --training-report runs/two_scoop_act_stage3b_dr_rgb/training_report.json \
+  --training-report "$TRAINING_REPORT" \
   --socket "$SOCK" \
   --report /tmp/repro_stage3b_clean_server.json \
   --threads 4 &
@@ -181,13 +193,15 @@ sleep 3
   --output /tmp/repro_stage3b_clean_5seed_eval.json
 wait "$SERVER_PID"
 
-# 2) 标尺 2：45 场四维压测（目标：40/45，均 58.07）
-../env_act/bin/python isaaclab/scripts/run_stage3a_stress_suite.py \
-  --training-report runs/two_scoop_act_stage3b_dr_rgb/training_report.json \
+# 2) 标尺 2：45 场四维压测（3B-v1 目标：40/45 均 58.07；3B-v3 目标：40/45 均 49.51，感知/控制 30/30）
+cd isaaclab
+../../IsaacLab/env_isaaclab/bin/python scripts/run_stage3a_stress_suite.py \
+  --training-report "../$TRAINING_REPORT" \
   --baseline-eval /tmp/repro_stage3b_clean_5seed_eval.json \
   --output-dir /tmp/repro_stage3b_stress_runs \
   --summary-output /tmp/repro_stage3b_stress_summary.json \
   --resume
+cd ..
 ```
 
 ---
@@ -296,11 +310,48 @@ merge_demo_datasets(
   --action-clamp-train-bounds --aug-vision --aug-odom \
   --output-dir runs/two_scoop_act_stage3b_dr_rgb_repro
 
-# 可选轻量收口对照（无需重训 RL、无需重新采数，直接对 2D 原 52 铲单峰示范加增强，约 7 分钟）：
+# 阶段 3B-v3 轻量对照（无需重训 RL、无需重新采数，直接对 2D 原 52 铲单峰示范加增强，约 7.6 分钟）：
 ../env_act/bin/python isaaclab/scripts/train_two_scoop_act.py \
   --dataset-dir runs/two_scoop_rl_v17_demos_4cyc \
   --mode rgb_and_robot_state \
   --steps 12000 --batch-size 16 --n-action-steps 10 \
   --action-clamp-train-bounds --aug-vision --aug-odom \
   --output-dir runs/two_scoop_act_v17_aug_only_rgb
+```
+
+---
+
+## 6. 复现阶段 3C：ROS 2 Humble + 无头 Ignition Gazebo 纯 CPU 视觉闭环
+
+需要 Ubuntu 22.04 + ROS 2 Humble + Ignition Gazebo Fortress（`ros-humble-ros-gz`、`ros-humble-gz-ros2-control`）以及上面准备好的 `env_act`（纯 CPU 推理无需 Isaac Lab / GPU）。
+
+```bash
+cd ~/manip_research/wheel_loader_ros2_gazebo
+source /opt/ros/humble/setup.bash
+
+# 1) 编译 ROS 2 功能包（含 vision_scoop_policy_core 与标准 ROS 2 节点）
+colcon build --packages-select wheel_loader_description
+source install/setup.bash
+
+# 2) 运行纯 Python / 状态对齐 / 安全限幅 / Socket IPC 离线单测（目标：5 passed）
+PYTEST_DISABLE_PLUGIN_AUTOLOAD=1 /usr/bin/python3 -m pytest -q \
+  isaaclab/tests/test_ros2_vision_scoop_policy.py
+
+# 3) 一键无头 Ignition Gazebo + 纯 CPU 4 线程 ACT 服务 + ROS 2 节点端到端闭环实测
+#    默认启动带 Sensors(ogre2) 渲染插件的 construction_site.sdf，等待 4 个控制器激活后
+#    30 Hz 闭环运行 6 秒并验证物理响应、安全限幅与失能安全停车（目标：passed=true，约 35 秒）
+ros2 run wheel_loader_description verify_gazebo_vision_closed_loop.py \
+  --training-report runs/two_scoop_act_stage3b_dr_rgb/training_report.json \
+  --act-python ~/manip_research/env_act/bin/python \
+  --server-script isaaclab/scripts/serve_two_scoop_act.py \
+  --report /tmp/repro_stage3c_ros2_gazebo_verify.json \
+  --threads 4 \
+  --run-wall-s 6.0
+
+# 4) 手动拉起独立 ROS 2 视觉策略节点（可对接 Gazebo 或实车对应话题）：
+# ros2 launch wheel_loader_description wheel_loader_vision_policy.launch.py \
+#   include_gazebo_headless:=true launch_policy_server:=true \
+#   act_python:=~/manip_research/env_act/bin/python \
+#   training_report:=runs/two_scoop_act_stage3b_dr_rgb/training_report.json
+# ros2 service call /vision_scoop_policy/set_enabled std_srvs/srv/SetBool "{data: true}"
 ```

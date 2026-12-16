@@ -1,0 +1,49 @@
+{
+  "schema": "wheel_loader_stage3c_ros2_gazebo_verify_v1",
+  "passed": true,
+  "training_report": "runs/two_scoop_act_stage3b_dr_rgb/training_report.json",
+  "active_control_steps": 178,
+  "commands_published": {
+    "wheel": 179,
+    "articulation": 179,
+    "boom": 179,
+    "bucket": 179
+  },
+  "safety_bounds_verified": true,
+  "safe_stop_verified": true,
+  "physical_gazebo_response_verified": true,
+  "command_extrema": {
+    "max_abs_wheel_rad_s": 0.5112,
+    "max_abs_articulation_rad_s": 0.2428,
+    "boom_range_rad": [
+      0.0204,
+      0.4204
+    ],
+    "bucket_range_rad": [
+      -0.82,
+      -0.0306
+    ]
+  },
+  "gazebo_physical_delta": {
+    "odom_displacement_m": 0.7257,
+    "max_wheel_joint_delta_rad": 0.9457,
+    "boom_joint_delta_rad": 0.4204,
+    "bucket_joint_delta_rad": 0.82
+  },
+  "ros2_end_to_end_latency_ms": {
+    "median": 1.765,
+    "p95": 32.302
+  },
+  "cpu_server_report": {
+    "schema": "wheel_loader_two_scoop_act_server_v1",
+    "passed": true,
+    "checkpoint_sha256": "3489b66bd3124eda955f6928bbc9c0ea25bd58cfe39fed90d9ccbe1dbc28f930",
+    "mode": "rgb_and_robot_state",
+    "requests": 178,
+    "device": "cpu",
+    "privileged_features_received": false,
+    "latency_median_ms": 1.323,
+    "latency_p95_ms": 31.93,
+    "shutdown_requested": true
+  }
+}

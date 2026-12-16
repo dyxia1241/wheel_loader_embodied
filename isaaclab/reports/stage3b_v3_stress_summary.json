@@ -1,0 +1,621 @@
+{
+  "schema": "wheel_loader_stage3a_stress_summary_v1",
+  "stage3a_suite_sha256": "f3de6340d31da4771f8a96cc181cfbb643e01fd90e32c26a7464f8a4e56b90b5",
+  "frozen_contract_sha256": "4961dd88bdf7cd1b74bfadb2c711ec67174e4ff05842aaca38b5dc53030eb0d2",
+  "training_report": "../runs/two_scoop_act_v17_aug_only_rgb/training_report.json",
+  "seeds": [
+    42,
+    43,
+    44,
+    45,
+    46
+  ],
+  "baseline_clean": {
+    "source": "reports/stage3b_v3_clean_5seed_eval.json",
+    "checkpoint_sha256": "9c17a2cbaa3aa1271b4787e6bdb3f84dc3cebb85666e46b611715a6a3c957eaa",
+    "seeds": [
+      42,
+      43,
+      44,
+      45,
+      46
+    ],
+    "passed_seeds": 4,
+    "total_seeds": 5,
+    "pass_rate": 0.8,
+    "avg_unique_delivered": 47.2,
+    "safety_violation_seeds": 1
+  },
+  "dimension_summary": {
+    "latency": {
+      "profiles": 2,
+      "passed_seeds": 10,
+      "total_seeds": 10,
+      "pass_rate": 1.0,
+      "safety_violation_seeds": 0,
+      "avg_unique_delivered": 55.5
+    },
+    "odom_slip": {
+      "profiles": 2,
+      "passed_seeds": 10,
+      "total_seeds": 10,
+      "pass_rate": 1.0,
+      "safety_violation_seeds": 0,
+      "avg_unique_delivered": 51.0
+    },
+    "lighting_camera": {
+      "profiles": 2,
+      "passed_seeds": 10,
+      "total_seeds": 10,
+      "pass_rate": 1.0,
+      "safety_violation_seeds": 0,
+      "avg_unique_delivered": 61.1
+    },
+    "physics_pile": {
+      "profiles": 3,
+      "passed_seeds": 10,
+      "total_seeds": 15,
+      "pass_rate": 0.6667,
+      "safety_violation_seeds": 5,
+      "avg_unique_delivered": 36.8
+    }
+  },
+  "profiles": [
+    {
+      "name": "latency_2tick_67ms",
+      "dimension": "latency",
+      "zh_label": "\u5ef6\u8fdf-\u8f7b\u5ea6(67ms)",
+      "passed_seeds": 5,
+      "total_seeds": 5,
+      "pass_rate": 1.0,
+      "safety_violation_seeds": 0,
+      "avg_unique_delivered": 52.4,
+      "total_wall_s": 844.32,
+      "failure_reasons": {},
+      "perturbation_verification": {
+        "applied_cfg": {},
+        "live_scene_probe_seed0": {
+          "granule_mass_kg_mean": 3.5,
+          "granule_mass_kg_min": 3.5,
+          "granule_mass_kg_max": 3.5,
+          "granule_static_friction_mean": 0.4,
+          "granule_dynamic_friction_mean": 0.3,
+          "granule_restitution_mean": 0.01,
+          "pile_centroid_xy_m": [
+            8.0208,
+            0.0261
+          ],
+          "pile_x_range_m": [
+            6.4018,
+            10.2218
+          ],
+          "pile_y_range_m": [
+            -0.9489,
+            1.0011
+          ],
+          "camera_rel_loader_pos_m": [
+            1.0,
+            0.0,
+            4.25
+          ],
+          "dome_light_intensity": 680.0,
+          "key_light_intensity": 2650.0
+        },
+        "entry_rgb_mean_luminance": 126.12,
+        "latency": {
+          "obs_delay_steps": 1,
+          "action_delay_steps": 1,
+          "total_delayed_steps": 2137
+        },
+        "odom_error_peak": {
+          "max_abs_dx_err_m": 0.0,
+          "max_abs_dy_err_m": 0.0,
+          "max_abs_yaw_err_rad": 0.0
+        }
+      },
+      "report_file": "reports/stage3b_v3_stress_runs/latency_2tick_67ms.json"
+    },
+    {
+      "name": "latency_4tick_133ms",
+      "dimension": "latency",
+      "zh_label": "\u5ef6\u8fdf-\u91cd\u5ea6(133ms)",
+      "passed_seeds": 5,
+      "total_seeds": 5,
+      "pass_rate": 1.0,
+      "safety_violation_seeds": 0,
+      "avg_unique_delivered": 58.6,
+      "total_wall_s": 890.17,
+      "failure_reasons": {},
+      "perturbation_verification": {
+        "applied_cfg": {},
+        "live_scene_probe_seed0": {
+          "granule_mass_kg_mean": 3.5,
+          "granule_mass_kg_min": 3.5,
+          "granule_mass_kg_max": 3.5,
+          "granule_static_friction_mean": 0.4,
+          "granule_dynamic_friction_mean": 0.3,
+          "granule_restitution_mean": 0.01,
+          "pile_centroid_xy_m": [
+            8.0208,
+            0.0261
+          ],
+          "pile_x_range_m": [
+            6.4018,
+            10.2218
+          ],
+          "pile_y_range_m": [
+            -0.9489,
+            1.0011
+          ],
+          "camera_rel_loader_pos_m": [
+            1.0,
+            -0.0,
+            4.25
+          ],
+          "dome_light_intensity": 680.0,
+          "key_light_intensity": 2650.0
+        },
+        "entry_rgb_mean_luminance": 126.18,
+        "latency": {
+          "obs_delay_steps": 2,
+          "action_delay_steps": 2,
+          "total_delayed_steps": 2265
+        },
+        "odom_error_peak": {
+          "max_abs_dx_err_m": 0.0,
+          "max_abs_dy_err_m": 0.0,
+          "max_abs_yaw_err_rad": 0.0
+        }
+      },
+      "report_file": "reports/stage3b_v3_stress_runs/latency_4tick_133ms.json"
+    },
+    {
+      "name": "odom_slip_underestimate",
+      "dimension": "odom_slip",
+      "zh_label": "\u91cc\u7a0b\u8ba1\u6253\u6ed1-\u4f4e\u4f30(0.85x+\u6f02\u79fb)",
+      "passed_seeds": 5,
+      "total_seeds": 5,
+      "pass_rate": 1.0,
+      "safety_violation_seeds": 0,
+      "avg_unique_delivered": 52.6,
+      "total_wall_s": 811.99,
+      "failure_reasons": {},
+      "perturbation_verification": {
+        "applied_cfg": {},
+        "live_scene_probe_seed0": {
+          "granule_mass_kg_mean": 3.5,
+          "granule_mass_kg_min": 3.5,
+          "granule_mass_kg_max": 3.5,
+          "granule_static_friction_mean": 0.4,
+          "granule_dynamic_friction_mean": 0.3,
+          "granule_restitution_mean": 0.01,
+          "pile_centroid_xy_m": [
+            8.0208,
+            0.0261
+          ],
+          "pile_x_range_m": [
+            6.4018,
+            10.2218
+          ],
+          "pile_y_range_m": [
+            -0.9489,
+            1.0011
+          ],
+          "camera_rel_loader_pos_m": [
+            1.0,
+            -0.0,
+            4.25
+          ],
+          "dome_light_intensity": 680.0,
+          "key_light_intensity": 2650.0
+        },
+        "entry_rgb_mean_luminance": 126.17,
+        "latency": {
+          "obs_delay_steps": 0,
+          "action_delay_steps": 0,
+          "total_delayed_steps": 0
+        },
+        "odom_error_peak": {
+          "max_abs_dx_err_m": 0.7086,
+          "max_abs_dy_err_m": 0.1575,
+          "max_abs_yaw_err_rad": 0.0947
+        }
+      },
+      "report_file": "reports/stage3b_v3_stress_runs/odom_slip_underestimate.json"
+    },
+    {
+      "name": "odom_slip_overestimate",
+      "dimension": "odom_slip",
+      "zh_label": "\u91cc\u7a0b\u8ba1\u6253\u6ed1-\u7a7a\u8f6c\u9ad8\u4f30(1.18x+\u504f\u6f02)",
+      "passed_seeds": 5,
+      "total_seeds": 5,
+      "pass_rate": 1.0,
+      "safety_violation_seeds": 0,
+      "avg_unique_delivered": 49.4,
+      "total_wall_s": 906.88,
+      "failure_reasons": {},
+      "perturbation_verification": {
+        "applied_cfg": {},
+        "live_scene_probe_seed0": {
+          "granule_mass_kg_mean": 3.5,
+          "granule_mass_kg_min": 3.5,
+          "granule_mass_kg_max": 3.5,
+          "granule_static_friction_mean": 0.4,
+          "granule_dynamic_friction_mean": 0.3,
+          "granule_restitution_mean": 0.01,
+          "pile_centroid_xy_m": [
+            8.0208,
+            0.0261
+          ],
+          "pile_x_range_m": [
+            6.4018,
+            10.2218
+          ],
+          "pile_y_range_m": [
+            -0.9489,
+            1.0011
+          ],
+          "camera_rel_loader_pos_m": [
+            1.0,
+            -0.0,
+            4.25
+          ],
+          "dome_light_intensity": 680.0,
+          "key_light_intensity": 2650.0
+        },
+        "entry_rgb_mean_luminance": 126.17,
+        "latency": {
+          "obs_delay_steps": 0,
+          "action_delay_steps": 0,
+          "total_delayed_steps": 0
+        },
+        "odom_error_peak": {
+          "max_abs_dx_err_m": 0.8175,
+          "max_abs_dy_err_m": 0.7476,
+          "max_abs_yaw_err_rad": 0.0947
+        }
+      },
+      "report_file": "reports/stage3b_v3_stress_runs/odom_slip_overestimate.json"
+    },
+    {
+      "name": "vision_lighting_dim_lowsun",
+      "dimension": "lighting_camera",
+      "zh_label": "\u5149\u7167\u53d8\u5316(\u6697\u5149+\u4f4e\u89d2\u5ea6\u9006\u4fa7\u5149)",
+      "passed_seeds": 5,
+      "total_seeds": 5,
+      "pass_rate": 1.0,
+      "safety_violation_seeds": 0,
+      "avg_unique_delivered": 57.4,
+      "total_wall_s": 854.81,
+      "failure_reasons": {},
+      "perturbation_verification": {
+        "applied_cfg": {
+          "profile": "vision_lighting_dim_lowsun",
+          "dome_light": {
+            "intensity": 260.0,
+            "color": [
+              0.58,
+              0.68,
+              0.85
+            ]
+          },
+          "key_light": {
+            "intensity": 950.0,
+            "color": [
+              1.0,
+              0.78,
+              0.56
+            ],
+            "rot_xyzw": [
+              0.528298,
+              -0.257668,
+              -0.35465,
+              0.72714
+            ]
+          }
+        },
+        "live_scene_probe_seed0": {
+          "granule_mass_kg_mean": 3.5,
+          "granule_mass_kg_min": 3.5,
+          "granule_mass_kg_max": 3.5,
+          "granule_static_friction_mean": 0.4,
+          "granule_dynamic_friction_mean": 0.3,
+          "granule_restitution_mean": 0.01,
+          "pile_centroid_xy_m": [
+            8.0208,
+            0.0261
+          ],
+          "pile_x_range_m": [
+            6.4018,
+            10.2218
+          ],
+          "pile_y_range_m": [
+            -0.9489,
+            1.0011
+          ],
+          "camera_rel_loader_pos_m": [
+            1.0,
+            0.0,
+            4.25
+          ],
+          "dome_light_intensity": 260.0,
+          "key_light_intensity": 950.0
+        },
+        "entry_rgb_mean_luminance": 57.42,
+        "latency": {
+          "obs_delay_steps": 0,
+          "action_delay_steps": 0,
+          "total_delayed_steps": 0
+        },
+        "odom_error_peak": {
+          "max_abs_dx_err_m": 0.0,
+          "max_abs_dy_err_m": 0.0,
+          "max_abs_yaw_err_rad": 0.0
+        }
+      },
+      "report_file": "reports/stage3b_v3_stress_runs/vision_lighting_dim_lowsun.json"
+    },
+    {
+      "name": "vision_camera_pose_shift",
+      "dimension": "lighting_camera",
+      "zh_label": "\u76f8\u673a\u5b89\u88c5\u504f\u79fb(\u4f4d\u59ff+\u89d2\u5ea6)",
+      "passed_seeds": 5,
+      "total_seeds": 5,
+      "pass_rate": 1.0,
+      "safety_violation_seeds": 0,
+      "avg_unique_delivered": 64.8,
+      "total_wall_s": 880.17,
+      "failure_reasons": {},
+      "perturbation_verification": {
+        "applied_cfg": {
+          "profile": "vision_camera_pose_shift",
+          "policy_camera": {
+            "pos": [
+              1.08,
+              0.08,
+              4.17
+            ],
+            "rot_xyzw": [
+              0.011249,
+              0.304376,
+              -0.02646,
+              0.952118
+            ]
+          }
+        },
+        "live_scene_probe_seed0": {
+          "granule_mass_kg_mean": 3.5,
+          "granule_mass_kg_min": 3.5,
+          "granule_mass_kg_max": 3.5,
+          "granule_static_friction_mean": 0.4,
+          "granule_dynamic_friction_mean": 0.3,
+          "granule_restitution_mean": 0.01,
+          "pile_centroid_xy_m": [
+            8.0208,
+            0.0261
+          ],
+          "pile_x_range_m": [
+            6.4018,
+            10.2218
+          ],
+          "pile_y_range_m": [
+            -0.9489,
+            1.0011
+          ],
+          "camera_rel_loader_pos_m": [
+            1.08,
+            0.08,
+            4.17
+          ],
+          "dome_light_intensity": 680.0,
+          "key_light_intensity": 2650.0
+        },
+        "entry_rgb_mean_luminance": 126.92,
+        "latency": {
+          "obs_delay_steps": 0,
+          "action_delay_steps": 0,
+          "total_delayed_steps": 0
+        },
+        "odom_error_peak": {
+          "max_abs_dx_err_m": 0.0,
+          "max_abs_dy_err_m": 0.0,
+          "max_abs_yaw_err_rad": 0.0
+        }
+      },
+      "report_file": "reports/stage3b_v3_stress_runs/vision_camera_pose_shift.json"
+    },
+    {
+      "name": "physics_slippery_light",
+      "dimension": "physics_pile",
+      "zh_label": "\u7269\u6599\u53d8\u8f7b\u53d8\u6ed1(2.2kg/\u4f4e\u6469\u64e6)",
+      "passed_seeds": 3,
+      "total_seeds": 5,
+      "pass_rate": 0.6,
+      "safety_violation_seeds": 2,
+      "avg_unique_delivered": 43.2,
+      "total_wall_s": 840.52,
+      "failure_reasons": {
+        "wheel_material_contact_violation@transit_to_receiver": 2
+      },
+      "perturbation_verification": {
+        "applied_cfg": {
+          "profile": "physics_slippery_light",
+          "granule_physics": {
+            "static_friction": 0.22,
+            "dynamic_friction": 0.16,
+            "mass_kg": 2.2
+          }
+        },
+        "live_scene_probe_seed0": {
+          "granule_mass_kg_mean": 2.2,
+          "granule_mass_kg_min": 2.2,
+          "granule_mass_kg_max": 2.2,
+          "granule_static_friction_mean": 0.22,
+          "granule_dynamic_friction_mean": 0.16,
+          "granule_restitution_mean": 0.01,
+          "pile_centroid_xy_m": [
+            8.0208,
+            0.0261
+          ],
+          "pile_x_range_m": [
+            6.4018,
+            10.2218
+          ],
+          "pile_y_range_m": [
+            -0.9489,
+            1.0011
+          ],
+          "camera_rel_loader_pos_m": [
+            1.0,
+            0.0,
+            4.25
+          ],
+          "dome_light_intensity": 680.0,
+          "key_light_intensity": 2650.0
+        },
+        "entry_rgb_mean_luminance": 125.8,
+        "latency": {
+          "obs_delay_steps": 0,
+          "action_delay_steps": 0,
+          "total_delayed_steps": 0
+        },
+        "odom_error_peak": {
+          "max_abs_dx_err_m": 0.0,
+          "max_abs_dy_err_m": 0.0,
+          "max_abs_yaw_err_rad": 0.0
+        }
+      },
+      "report_file": "reports/stage3b_v3_stress_runs/physics_slippery_light.json"
+    },
+    {
+      "name": "physics_rough_heavy",
+      "dimension": "physics_pile",
+      "zh_label": "\u7269\u6599\u53d8\u91cd\u53d8\u6da9(5.2kg/\u9ad8\u6469\u64e6)",
+      "passed_seeds": 4,
+      "total_seeds": 5,
+      "pass_rate": 0.8,
+      "safety_violation_seeds": 1,
+      "avg_unique_delivered": 33.4,
+      "total_wall_s": 828.49,
+      "failure_reasons": {
+        "wheel_material_contact_violation@transit_to_receiver": 1
+      },
+      "perturbation_verification": {
+        "applied_cfg": {
+          "profile": "physics_rough_heavy",
+          "granule_physics": {
+            "static_friction": 0.72,
+            "dynamic_friction": 0.58,
+            "mass_kg": 5.2
+          }
+        },
+        "live_scene_probe_seed0": {
+          "granule_mass_kg_mean": 5.2,
+          "granule_mass_kg_min": 5.2,
+          "granule_mass_kg_max": 5.2,
+          "granule_static_friction_mean": 0.72,
+          "granule_dynamic_friction_mean": 0.58,
+          "granule_restitution_mean": 0.01,
+          "pile_centroid_xy_m": [
+            8.0208,
+            0.0261
+          ],
+          "pile_x_range_m": [
+            6.4018,
+            10.2218
+          ],
+          "pile_y_range_m": [
+            -0.9489,
+            1.0011
+          ],
+          "camera_rel_loader_pos_m": [
+            1.0,
+            0.0,
+            4.25
+          ],
+          "dome_light_intensity": 680.0,
+          "key_light_intensity": 2650.0
+        },
+        "entry_rgb_mean_luminance": 126.43,
+        "latency": {
+          "obs_delay_steps": 0,
+          "action_delay_steps": 0,
+          "total_delayed_steps": 0
+        },
+        "odom_error_peak": {
+          "max_abs_dx_err_m": 0.0,
+          "max_abs_dy_err_m": 0.0,
+          "max_abs_yaw_err_rad": 0.0
+        }
+      },
+      "report_file": "reports/stage3b_v3_stress_runs/physics_rough_heavy.json"
+    },
+    {
+      "name": "pile_offset_shift",
+      "dimension": "physics_pile",
+      "zh_label": "\u6599\u5806\u6574\u4f53\u504f\u79fb(\u524d\u79fb22cm+\u5de6\u504f20cm)",
+      "passed_seeds": 3,
+      "total_seeds": 5,
+      "pass_rate": 0.6,
+      "safety_violation_seeds": 2,
+      "avg_unique_delivered": 33.8,
+      "total_wall_s": 815.23,
+      "failure_reasons": {
+        "wheel_material_contact_violation@transit_to_receiver": 2
+      },
+      "perturbation_verification": {
+        "applied_cfg": {
+          "profile": "pile_offset_shift",
+          "pile_xy_offset_m": [
+            -0.22,
+            0.2
+          ],
+          "pile_xy_jitter_m": [
+            0.04,
+            0.04
+          ]
+        },
+        "live_scene_probe_seed0": {
+          "granule_mass_kg_mean": 3.5,
+          "granule_mass_kg_min": 3.5,
+          "granule_mass_kg_max": 3.5,
+          "granule_static_friction_mean": 0.4,
+          "granule_dynamic_friction_mean": 0.3,
+          "granule_restitution_mean": 0.01,
+          "pile_centroid_xy_m": [
+            7.808,
+            0.1908
+          ],
+          "pile_x_range_m": [
+            6.189,
+            10.009
+          ],
+          "pile_y_range_m": [
+            -0.7842,
+            1.1658
+          ],
+          "camera_rel_loader_pos_m": [
+            1.0,
+            0.0,
+            4.25
+          ],
+          "dome_light_intensity": 680.0,
+          "key_light_intensity": 2650.0
+        },
+        "entry_rgb_mean_luminance": 125.85,
+        "latency": {
+          "obs_delay_steps": 0,
+          "action_delay_steps": 0,
+          "total_delayed_steps": 0
+        },
+        "odom_error_peak": {
+          "max_abs_dx_err_m": 0.0,
+          "max_abs_dy_err_m": 0.0,
+          "max_abs_yaw_err_rad": 0.0
+        }
+      },
+      "report_file": "reports/stage3b_v3_stress_runs/pile_offset_shift.json"
+    }
+  ],
+  "runner_wall_s": 7772.87
+}
