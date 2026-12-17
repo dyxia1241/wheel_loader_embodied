@@ -4,7 +4,7 @@
 > - 主线计划与最新实测进展：[`docs/主线计划与进展.md`](docs/主线计划与进展.md)（纯机载视觉在 5 组未见场景达成 **5/5 零违规一次过、平均送达 56.2 块**，连续 6 铲清运 **118–121/160 块**）
 > - **新机器一键配环境与全链路复现指南**：[`docs/REPRODUCE.md`](docs/REPRODUCE.md)
 > - 最新双周会汇报稿（2026-12-17）：[`docs/2026-12-17_双周会_电铲具身进展.md`](docs/2026-12-17_双周会_电铲具身进展.md)
-> - 连续 6 铲纯视觉展示视频：[`docs/pics/two_scoop_v6_vision_6scoop_showcase.mp4`](docs/pics/two_scoop_v6_vision_6scoop_showcase.mp4)
+> - 连续 6 铲纯视觉展示视频：[`docs/pics/2026-12-17/2026-12-17_two_scoop_v6_vision_6scoop_showcase.mp4`](docs/pics/2026-12-17/2026-12-17_two_scoop_v6_vision_6scoop_showcase.mp4)
 
 ---
 

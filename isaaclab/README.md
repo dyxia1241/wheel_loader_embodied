@@ -46,17 +46,17 @@ From the repository root:
 # After the formal 20-seed gate passes, fit the bounded CPU policy and evaluate it.
 ./isaaclab/run_golden_overfit.sh
 
-# Record one headless 720p scripted-expert episode to ../pics/expert_episode.mp4.
+# Record one headless 720p scripted-expert episode (archived at ../docs/pics/2026-10-08/2026-10-08_expert_episode.mp4).
 ./isaaclab/run_expert_video.sh
 
-# Render the mobile-base, 20-large-cube scoop scene to ../pics/mobile_cube_scoop_scene.png.
+# Render the mobile-base, 20-large-cube scoop scene (archived at ../docs/pics/2026-10-08/2026-10-08_mobile_cube_scoop_scene.png).
 ./isaaclab/run_mobile_scene_render.sh
 
 # Preconvert the mobile loader and shared payload cube once. The render/demo launchers
 # also invoke this idempotent step automatically.
 ./isaaclab/scripts/build_mobile_assets.sh
 
-# Run the scripted drive-in/curl/lift demo and record ../pics/mobile_scoop_expert.mp4.
+# Run the scripted drive-in/curl/lift demo (archived at ../docs/pics/2026-10-08/2026-10-08_mobile_scoop_expert.mp4).
 ./isaaclab/run_mobile_scoop_demo.sh
 
 # Evaluate the registered mobile task on three isolated seeds, headless and without cameras.
@@ -195,7 +195,7 @@ contract and all 17 joints. Content-addressed conversion records it as mobile as
 `765eec30f44448ec`. The seed-42 camera-free V4 task remained successful in 1133 steps with two
 stable deliveries and 2.301 m minimum hopper clearance, peaking at 3953 MiB total GPU use. The
 1280x720 one-camera headless render peaked at 6318 MiB and is saved as
-`../../pics/wheel_loader_v4_1.png`. Because the robot pixels changed, image datasets created before
+`../docs/pics/2026-11-05/2026-11-05_wheel_loader_v4_1.png`. Because the robot pixels changed, image datasets created before
 V4.1 should retain their original asset digest rather than being mixed without provenance.
 
 ### V5 granular multi-cycle task (validated headless benchmark)
@@ -313,7 +313,7 @@ The fixed-seed run from reset completed both deliveries in 177.5 simulated
 seconds. It left 13 particles stably delivered after trip one and added four
 certified particles on trip two, for 17 stable deliveries. Its report is
 `logs/granular_multicycle/transfer_apron_two_trip_fixed_return_v1/report.json`.
-The first-trip clip is `../pics/steeper_apron_first_transfer.mp4`.
+The first-trip clip is `../docs/pics/2026-12-03/2026-12-03_steeper_apron_first_transfer.mp4`.
 
 `--gravity-funnel-apron` selects the easier heavy-material loading scene. The
 3.10 m central channel follows a 0.7° entry and 1° loading deck, while the
@@ -331,7 +331,7 @@ The fixed-seed first transfer completed in 74.0 simulated seconds, with seven
 stable heavy particles delivered, six certified IDs, no hard safety flag and a
 3761 MiB peak GPU allocation. The report is
 `logs/granular_multicycle/gravity_funnel_first_transfer_v4/report.json`.
-The matching 2x playback clip is `../pics/gravity_funnel_first_transfer.mp4`.
+The matching 2x playback clip is `../docs/pics/2026-12-03/2026-12-03_gravity_funnel_first_transfer.mp4`.
 
 ### Original apron reference
 
