@@ -1,10 +1,10 @@
 # 轮式装载机具身铲装仿真系统
 
-> **最新研究主线与换机复现入口（Isaac Lab 分层纯视觉铲装）**：
-> - 主线计划与最新实测进展：[`docs/主线计划与进展.md`](docs/主线计划与进展.md)（纯机载视觉在 5 组未见场景达成 **5/5 零违规一次过、平均送达 56.2 块**，连续 6 铲清运 **118–121/160 块**）
+> **最新研究主线与换机复现入口（Isaac Lab 视觉具身铲装）**：
+> - **本仓库唯一技术文档（V7 宽场细颗粒看堆优化规划 + V6 冻结基线实测）**：[`docs/主线计划与进展.md`](docs/主线计划与进展.md)
 > - **新机器一键配环境与全链路复现指南**：[`docs/REPRODUCE.md`](docs/REPRODUCE.md)
 > - 最新双周会汇报稿（2026-12-17）：[`docs/2026-12-17_双周会_电铲具身进展.md`](docs/2026-12-17_双周会_电铲具身进展.md)
-> - 连续 6 铲纯视觉展示视频：[`docs/pics/2026-12-17/2026-12-17_two_scoop_v6_vision_6scoop_showcase.mp4`](docs/pics/2026-12-17/2026-12-17_two_scoop_v6_vision_6scoop_showcase.mp4)
+> - 连续 6 铲纯视觉展示视频（V6 冻结基线）：[`docs/pics/2026-12-17/2026-12-17_two_scoop_v6_vision_6scoop_showcase.mp4`](docs/pics/2026-12-17/2026-12-17_two_scoop_v6_vision_6scoop_showcase.mp4)
 
 ---
 
