@@ -355,3 +355,41 @@ ros2 run wheel_loader_description verify_gazebo_vision_closed_loop.py \
 #   training_report:=runs/two_scoop_act_stage3b_dr_rgb/training_report.json
 # ros2 service call /vision_scoop_policy/set_enabled std_srvs/srv/SetBool "{data: true}"
 ```
+
+---
+
+## 7. 复现 V7 宽场细颗粒（W1 碎石资产 + W2 4-DoF 特权 RL 老师）
+
+V7 全套代码与两份轻量级 RL 老师推理权重（各 `1.18 MB`，零额外外部下载）已直接随本仓库追踪在 `isaaclab/weights/v7_w2/` 中，换机后可直接零重训复现 W2 全量评测并继续推进 W3（纯视觉 ACT 蒸馏）：
+
+```bash
+cd ~/manip_research/wheel_loader_ros2_gazebo/isaaclab
+
+# 1) 离线单测（纯 CPU，目标：W1 5/5 + W2 5/5 全部通过）
+../../IsaacLab/env_isaaclab/bin/python tests/test_wide_yard_v7_offline.py
+../../IsaacLab/env_isaaclab/bin/python tests/test_wide_yard_v7_rl_offline.py
+
+# 2) 校验随仓追踪的轻量 RL 老师权重完整性
+(cd weights/v7_w2 && sha256sum -c SHA256SUMS.txt)
+
+# 3) 免重训复现 W2 事前锁定 6 工况评测（基线 50% vs V7 RL 老师 100% 满载起升）
+../../IsaacLab/env_isaaclab/bin/python scripts/eval_wide_yard_v7_rl.py \
+  --policy straight_baseline --particles 1600 --episodes-per-mode 2 \
+  --output-json /tmp/repro_v7_w2_baseline.json
+
+../../IsaacLab/env_isaaclab/bin/python scripts/eval_wide_yard_v7_rl.py \
+  --policy weights/v7_w2/v7_w2_teacher_1600_v3_p2_100pct_actor.pt \
+  --particles 1600 --episodes-per-mode 4 \
+  --output-json /tmp/repro_v7_w2_rl_24ep.json
+
+#    零微调 2,000 颗碎石泛化测试（目标：12/12 = 100%，平均举起 ~625 kg）
+../../IsaacLab/env_isaaclab/bin/python scripts/eval_wide_yard_v7_rl.py \
+  --policy weights/v7_w2/v7_w2_teacher_1600_v3_p2_100pct_actor.pt \
+  --particles 2000 --episodes-per-mode 2 \
+  --output-json /tmp/repro_v7_w2_rl_2000rocks.json
+
+# 4) 如需从零重训 V7 4-DoF 特权 RL 老师（RTX 3090，24 envs x 1,600 rocks）：
+../../IsaacLab/env_isaaclab/bin/python scripts/train_wide_yard_v7_rl.py \
+  --num-envs 24 --particles 1600 --max-iterations 230 --steps-per-env 64 \
+  --output-dir runs/v7_w2_teacher_1600_repro
+```

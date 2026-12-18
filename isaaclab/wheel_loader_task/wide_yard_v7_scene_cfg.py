@@ -208,6 +208,12 @@ def build_wide_yard_v7_scene_cfg(
     loader_cfg = deepcopy(GRANULAR_WHEEL_LOADER_CFG)
     loader_cfg.spawn.usd_path = str(loader_usd)
     loader_cfg.init_state.pos = LOADER_DEFAULT_SPAWN_POS
+    # V7 quarry bucket holds 600-1000 kg of fractured rock (~15x V5's 50 kg load).
+    # Upgrade hydraulic breakout/lift limits on the isolated V7 copy only (V6 untouched).
+    loader_cfg.actuators["bucket"].joint_effort_limit = 160000.0
+    loader_cfg.actuators["bucket"].joint_velocity_limit = 0.65
+    loader_cfg.actuators["boom"].joint_effort_limit = 140000.0
+    loader_cfg.actuators["boom"].joint_velocity_limit = 0.40
 
     cfg = WideYardV7SceneCfg(
         num_envs=num_envs,
