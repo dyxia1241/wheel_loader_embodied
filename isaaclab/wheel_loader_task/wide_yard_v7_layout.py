@@ -22,7 +22,7 @@ BAY_FRONT_X_M = 5.40
 BAY_BACK_X_M = 11.40
 BAY_INNER_HALF_WIDTH_M = 4.20  # 8.40 m net inner bay width
 BAY_WALL_THICKNESS_M = 0.36
-BAY_WALL_HEIGHT_M = 1.85
+BAY_WALL_HEIGHT_M = 2.25
 BAY_FLOOR_THICKNESS_M = 0.08  # Top surface flush at z = 0.00 m
 
 # Loader spawn reference on the open approach apron in front of the wide bay.
@@ -70,29 +70,33 @@ class PileSpec:
 
 
 def pile_spec_for_mode(mode: PileMode) -> PileSpec:
-    """Return canonical wide-bay conical pile profiles engineered to force pile-adaptive strategy."""
+    """Return canonical wide-bay conical pile profiles engineered to force pile-adaptive strategy.
+
+    Sized cleanly to support 400 through 2,000+ fine fractured quarry rocks per bay
+    while banking realistically against the 2.25 m concrete retaining walls.
+    """
     if mode == "center_mound":
-        return PileSpec(mode=mode, lobes=((9.15, 0.0, 2.05, 2.05, 1.55, 1.0),))
+        return PileSpec(mode=mode, lobes=((9.35, 0.0, 2.35, 2.35, 1.85, 1.0),))
     if mode == "left_eccentric":
-        # Strongly shifted left (+Y): fixed center-line cut clips only thin edge.
-        return PileSpec(mode=mode, lobes=((9.25, 2.25, 1.95, 1.75, 1.55, 1.0),))
+        # Strongly shifted left (+Y), banked into rear-left bay walls.
+        return PileSpec(mode=mode, lobes=((9.45, 2.15, 2.30, 2.05, 1.95, 1.0),))
     if mode == "right_eccentric":
         # Strongly shifted right (-Y): mirror of left_eccentric.
-        return PileSpec(mode=mode, lobes=((9.25, -2.25, 1.95, 1.75, 1.55, 1.0),))
+        return PileSpec(mode=mode, lobes=((9.45, -2.15, 2.30, 2.05, 1.95, 1.0),))
     if mode == "tall_steep":
-        # Compact tall stockpile banked against the rear bay wall: rewards shallow bite + early curl.
-        return PileSpec(mode=mode, lobes=((10.05, 0.0, 1.85, 1.85, 2.05, 1.0),))
+        # Compact tall stockpile banked tightly against the rear concrete wall.
+        return PileSpec(mode=mode, lobes=((10.15, 0.0, 2.20, 2.20, 2.35, 1.0),))
     if mode == "flat_spread":
-        # Wide shallow blanket across ~7.2 m: rewards low-level extended sweep before curl.
-        return PileSpec(mode=mode, lobes=((8.45, 0.0, 2.45, 3.70, 0.58, 1.0),))
+        # Wide shallow blanket across ~7.5 m: rewards low-level extended sweep before curl.
+        return PileSpec(mode=mode, lobes=((8.55, 0.0, 2.75, 3.85, 0.78, 1.0),))
     if mode == "twin_peak_residual":
-        # Post-Scoop-1 residual state: empty center trough (y in [-0.80, +0.80]), two symmetric
-        # conical peaks left (+2.35 m) and right (-2.35 m). Straight center cut gets ~0 rocks!
+        # Post-Scoop-1 residual state: empty center trough (|y| < 0.85 m), two substantial
+        # conical peaks left (+2.50 m) and right (-2.50 m). Straight center cut gets ~0 rocks!
         return PileSpec(
             mode=mode,
             lobes=(
-                (9.35, 2.35, 1.75, 1.50, 1.45, 0.5),
-                (9.35, -2.35, 1.75, 1.50, 1.45, 0.5),
+                (9.45, 2.50, 2.10, 1.65, 1.85, 0.5),
+                (9.45, -2.50, 2.10, 1.65, 1.85, 0.5),
             ),
         )
     raise ValueError(f"Unknown V7 pile mode: {mode}")
@@ -134,7 +138,7 @@ def generate_pile_positions(
     # count (400 / 600 / 800 / 1000) fills the exact target pile silhouette cleanly.
     candidates: list[tuple[float, float, float, float]] = []
 
-    max_layers = 18
+    max_layers = 22
     for layer in range(max_layers):
         z = base_z_m + layer * layer_dz
         x_offset = 0.5 * spacing_m if (layer % 2 == 1) else 0.0
@@ -153,7 +157,7 @@ def generate_pile_positions(
 
                 # Evaluate conical level-set u = r/R + (z - base_z)/H across all lobes.
                 # Selecting the smallest-u slots fills a true 3D cone of exact target
-                # aspect ratio H/R for any requested particle count (400 / 600 / 800).
+                # aspect ratio H/R for any requested particle count (400 .. 2000).
                 best_u = 999.0
                 for cx, cy, rx, ry, max_h, _w in spec.lobes:
                     norm_r = math.hypot((px - (cx + dx_shift)) / rx, (py - (cy + dy_shift)) / ry)
@@ -162,7 +166,7 @@ def generate_pile_positions(
                     u = norm_r + (z - base_z_m) / max(max_h, 0.15)
                     if u < best_u:
                         best_u = u
-                if best_u <= 1.25:
+                if best_u <= 1.40:
                     jx = rng.uniform(-0.004, 0.004)
                     jy = rng.uniform(-0.004, 0.004)
                     candidates.append(

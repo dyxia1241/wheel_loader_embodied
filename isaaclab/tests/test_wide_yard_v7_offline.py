@@ -28,7 +28,7 @@ class TestWideYardV7Offline(unittest.TestCase):
         spacing = 0.190
         min_allowed_dist = 0.165  # > largest fractured rock outer collision clearance
         for mode in v7_layout.ALL_PILE_MODES:
-            for count in (400, 600, 800):
+            for count in (800, 1600, 2000):
                 pts = np.asarray(
                     v7_layout.generate_pile_positions(count, mode=mode, spacing_m=spacing),
                     dtype=np.float64,
@@ -50,16 +50,17 @@ class TestWideYardV7Offline(unittest.TestCase):
                 )
 
     def test_twin_peak_has_empty_center_channel(self) -> None:
-        pts = np.asarray(
-            v7_layout.generate_pile_positions(600, mode="twin_peak_residual"),
-            dtype=np.float32,
-        )
-        # Straight center corridor y in [-0.8, +0.8] must be practically empty so
-        # straight-line blind policies fail while pile-aware policies steer left/right.
-        center_mask = np.abs(pts[:, 1]) < 0.80
-        self.assertEqual(int(np.sum(center_mask)), 0)
-        self.assertGreater(int(np.sum(pts[:, 1] > 1.2)), 200)
-        self.assertGreater(int(np.sum(pts[:, 1] < -1.2)), 200)
+        for count in (800, 1600, 2000):
+            pts = np.asarray(
+                v7_layout.generate_pile_positions(count, mode="twin_peak_residual"),
+                dtype=np.float32,
+            )
+            # Straight center corridor y in [-0.8, +0.8] must be empty so
+            # straight-line blind policies fail while pile-aware policies steer left/right.
+            center_mask = np.abs(pts[:, 1]) < 0.80
+            self.assertEqual(int(np.sum(center_mask)), 0)
+            self.assertGreater(int(np.sum(pts[:, 1] > 1.2)), count // 3)
+            self.assertGreater(int(np.sum(pts[:, 1] < -1.2)), count // 3)
 
     def test_heightmap_fixed_shape_and_eccentric_asymmetry(self) -> None:
         left_pts = np.asarray(

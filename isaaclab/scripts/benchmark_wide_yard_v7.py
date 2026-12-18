@@ -242,8 +242,8 @@ def run_benchmark() -> dict:
             sim.step(render=False)
             scene.update(dt=dt)
 
-    # Phase 1: 2.0 s natural pile settle (20 policy steps).
-    settle_steps = 20
+    # Phase 1: 2.5 s natural pile settle (25 policy steps) so tall 1600-2000 rock banks settle calmly.
+    settle_steps = 25
     with torch.inference_mode():
         for _ in range(settle_steps):
             step_policy(0.0, 0.0, 0.05, 0.45)
@@ -341,6 +341,10 @@ def run_benchmark() -> dict:
             lifted = _capture_rgb(cam, (-1.8, -6.5, 4.2), (4.8, 0.0, 1.3), sim)
             Image.fromarray(lifted).save(
                 args.preview_dir / f"v7_w1_{args.pile_mode}_{args.particles}_scooped_lifted.png"
+            )
+            bucket_front = _capture_rgb(cam, (8.6, -4.8, 3.2), (4.2, 0.0, 1.45), sim)
+            Image.fromarray(bucket_front).save(
+                args.preview_dir / f"v7_w1_{args.pile_mode}_{args.particles}_bucket_front.png"
             )
 
         result["scoop_smoke"] = {

@@ -7,20 +7,32 @@
     "policy_hz": 10.0,
     "solver": "PhysX TGS (solver_type=1)",
     "rock_schema": "wide-yard-v7-fractured-gravel-v2|3-rock-variants|0.138-0.170m",
-    "bay_inner_width_m": 8.4
+    "bay_inner_width_m": 8.4,
+    "bay_wall_height_m": 2.25
   },
   "locked_decision": {
-    "particle_count": 800,
-    "num_envs": 32,
-    "total_rigid_rocks": 25600,
-    "policy_steps_per_s": 220.1,
-    "gpu_vram_peak_mib": 4463,
-    "est_1p5m_rl_steps_min": 113.6,
+    "training_particle_count": 1600,
+    "training_num_envs": 32,
+    "total_rigid_rocks": 51200,
+    "policy_steps_per_s": 141.4,
+    "gpu_vram_peak_mib": 5153,
+    "est_1p5m_rl_steps_min": 176.8,
+    "showcase_demo_particle_count": 2000,
+    "showcase_alt_training": {
+      "particle_count": 2000,
+      "num_envs": 24,
+      "total_rigid_rocks": 48000,
+      "policy_steps_per_s": 104.5,
+      "gpu_vram_peak_mib": 5079,
+      "est_1p5m_rl_steps_min": 239.2
+    },
     "fast_iteration_alt": {
-      "particle_count": 600,
-      "num_envs": 48,
-      "policy_steps_per_s": 313.2,
-      "gpu_vram_peak_mib": 4499
+      "particle_count": 800,
+      "num_envs": 32,
+      "total_rigid_rocks": 25600,
+      "policy_steps_per_s": 220.1,
+      "gpu_vram_peak_mib": 4463,
+      "est_1p5m_rl_steps_min": 113.6
     }
   },
   "throughput_runs": [
@@ -333,6 +345,192 @@
         "nan_detected": false,
         "max_tunnel_below_floor_count": 0
       }
+    },
+    {
+      "mode": "throughput",
+      "particles": 1600,
+      "num_envs": 16,
+      "total_rigid_rocks": 25600,
+      "pile_mode": "tall_steep",
+      "init_wall_s": 102.28,
+      "settle": {
+        "nan_detected": false,
+        "tunnel_below_floor_count": 0,
+        "max_speed_m_s": 0.2386,
+        "p95_speed_m_s": 0.0318,
+        "pile_peak_z_m": 0.701,
+        "pile_y_span_m": [
+          -2.127,
+          2.162
+        ],
+        "occupied_heightmap_cells": 34
+      },
+      "throughput": {
+        "measure_policy_steps_per_env": 60,
+        "total_policy_steps": 960,
+        "wall_time_s": 8.547,
+        "policy_steps_per_s": 112.3,
+        "sim_realtime_factor": 11.23,
+        "est_1p5m_rl_steps_min": 222.6,
+        "gpu_vram_peak_mib": 4439,
+        "nan_detected": false,
+        "max_tunnel_below_floor_count": 0
+      }
+    },
+    {
+      "mode": "throughput",
+      "particles": 1600,
+      "num_envs": 24,
+      "total_rigid_rocks": 38400,
+      "pile_mode": "tall_steep",
+      "init_wall_s": 124.12,
+      "settle": {
+        "nan_detected": false,
+        "tunnel_below_floor_count": 0,
+        "max_speed_m_s": 0.1656,
+        "p95_speed_m_s": 0.032,
+        "pile_peak_z_m": 0.753,
+        "pile_y_span_m": [
+          -2.127,
+          2.166
+        ],
+        "occupied_heightmap_cells": 33
+      },
+      "throughput": {
+        "measure_policy_steps_per_env": 60,
+        "total_policy_steps": 1440,
+        "wall_time_s": 11.381,
+        "policy_steps_per_s": 126.5,
+        "sim_realtime_factor": 12.65,
+        "est_1p5m_rl_steps_min": 197.6,
+        "gpu_vram_peak_mib": 5219,
+        "nan_detected": false,
+        "max_tunnel_below_floor_count": 0
+      }
+    },
+    {
+      "mode": "throughput",
+      "particles": 1600,
+      "num_envs": 32,
+      "total_rigid_rocks": 51200,
+      "pile_mode": "tall_steep",
+      "init_wall_s": 118.98,
+      "settle": {
+        "nan_detected": false,
+        "tunnel_below_floor_count": 0,
+        "max_speed_m_s": 0.5596,
+        "p95_speed_m_s": 0.0317,
+        "pile_peak_z_m": 0.739,
+        "pile_y_span_m": [
+          -2.127,
+          2.162
+        ],
+        "occupied_heightmap_cells": 33
+      },
+      "throughput": {
+        "measure_policy_steps_per_env": 60,
+        "total_policy_steps": 1920,
+        "wall_time_s": 13.58,
+        "policy_steps_per_s": 141.4,
+        "sim_realtime_factor": 14.14,
+        "est_1p5m_rl_steps_min": 176.8,
+        "gpu_vram_peak_mib": 5153,
+        "nan_detected": false,
+        "max_tunnel_below_floor_count": 0
+      }
+    },
+    {
+      "mode": "throughput",
+      "particles": 2000,
+      "num_envs": 12,
+      "total_rigid_rocks": 24000,
+      "pile_mode": "tall_steep",
+      "init_wall_s": 144.04,
+      "settle": {
+        "nan_detected": false,
+        "tunnel_below_floor_count": 0,
+        "max_speed_m_s": 0.6717,
+        "p95_speed_m_s": 0.0346,
+        "pile_peak_z_m": 0.809,
+        "pile_y_span_m": [
+          -2.151,
+          2.131
+        ],
+        "occupied_heightmap_cells": 38
+      },
+      "throughput": {
+        "measure_policy_steps_per_env": 60,
+        "total_policy_steps": 720,
+        "wall_time_s": 8.662,
+        "policy_steps_per_s": 83.1,
+        "sim_realtime_factor": 8.31,
+        "est_1p5m_rl_steps_min": 300.8,
+        "gpu_vram_peak_mib": 4433,
+        "nan_detected": false,
+        "max_tunnel_below_floor_count": 0
+      }
+    },
+    {
+      "mode": "throughput",
+      "particles": 2000,
+      "num_envs": 16,
+      "total_rigid_rocks": 32000,
+      "pile_mode": "tall_steep",
+      "init_wall_s": 149.18,
+      "settle": {
+        "nan_detected": false,
+        "tunnel_below_floor_count": 0,
+        "max_speed_m_s": 0.7114,
+        "p95_speed_m_s": 0.0349,
+        "pile_peak_z_m": 0.814,
+        "pile_y_span_m": [
+          -2.196,
+          2.133
+        ],
+        "occupied_heightmap_cells": 38
+      },
+      "throughput": {
+        "measure_policy_steps_per_env": 60,
+        "total_policy_steps": 960,
+        "wall_time_s": 10.146,
+        "policy_steps_per_s": 94.6,
+        "sim_realtime_factor": 9.46,
+        "est_1p5m_rl_steps_min": 264.2,
+        "gpu_vram_peak_mib": 4479,
+        "nan_detected": false,
+        "max_tunnel_below_floor_count": 0
+      }
+    },
+    {
+      "mode": "throughput",
+      "particles": 2000,
+      "num_envs": 24,
+      "total_rigid_rocks": 48000,
+      "pile_mode": "tall_steep",
+      "init_wall_s": 159.29,
+      "settle": {
+        "nan_detected": false,
+        "tunnel_below_floor_count": 0,
+        "max_speed_m_s": 0.2714,
+        "p95_speed_m_s": 0.0354,
+        "pile_peak_z_m": 0.791,
+        "pile_y_span_m": [
+          -2.158,
+          2.144
+        ],
+        "occupied_heightmap_cells": 38
+      },
+      "throughput": {
+        "measure_policy_steps_per_env": 60,
+        "total_policy_steps": 1440,
+        "wall_time_s": 13.778,
+        "policy_steps_per_s": 104.5,
+        "sim_realtime_factor": 10.45,
+        "est_1p5m_rl_steps_min": 239.2,
+        "gpu_vram_peak_mib": 5079,
+        "nan_detected": false,
+        "max_tunnel_below_floor_count": 0
+      }
     }
   ],
   "scoop_smoke_runs": [
@@ -427,6 +625,99 @@
         "out_of_bounds_count": 0,
         "peak_rock_speed_m_s": 4.872,
         "gpu_vram_used_mib": 5174
+      }
+    },
+    {
+      "mode": "scoop-smoke",
+      "particles": 1600,
+      "num_envs": 1,
+      "total_rigid_rocks": 1600,
+      "pile_mode": "tall_steep",
+      "init_wall_s": 97.42,
+      "settle": {
+        "nan_detected": false,
+        "tunnel_below_floor_count": 0,
+        "max_speed_m_s": 0.0701,
+        "p95_speed_m_s": 0.0313,
+        "pile_peak_z_m": 0.733,
+        "pile_y_span_m": [
+          -2.127,
+          2.169
+        ],
+        "occupied_heightmap_cells": 33
+      },
+      "scoop_smoke": {
+        "peak_in_bucket_count": 1128,
+        "peak_in_bucket_mass_kg": 1715.5,
+        "retained_lifted_count": 526,
+        "retained_lifted_mass_kg": 800.1,
+        "nan_detected": false,
+        "max_tunnel_below_floor_count": 0,
+        "out_of_bounds_count": 0,
+        "peak_rock_speed_m_s": 5.119,
+        "gpu_vram_used_mib": 5254
+      }
+    },
+    {
+      "mode": "scoop-smoke",
+      "particles": 1600,
+      "num_envs": 1,
+      "total_rigid_rocks": 1600,
+      "pile_mode": "twin_peak_residual",
+      "init_wall_s": 108.46,
+      "settle": {
+        "nan_detected": false,
+        "tunnel_below_floor_count": 0,
+        "max_speed_m_s": 0.0448,
+        "p95_speed_m_s": 0.022,
+        "pile_peak_z_m": 0.599,
+        "pile_y_span_m": [
+          -3.842,
+          3.821
+        ],
+        "occupied_heightmap_cells": 52
+      },
+      "scoop_smoke": {
+        "peak_in_bucket_count": 39,
+        "peak_in_bucket_mass_kg": 57.55,
+        "retained_lifted_count": 4,
+        "retained_lifted_mass_kg": 5.5,
+        "nan_detected": false,
+        "max_tunnel_below_floor_count": 0,
+        "out_of_bounds_count": 0,
+        "peak_rock_speed_m_s": 2.52,
+        "gpu_vram_used_mib": 5665
+      }
+    },
+    {
+      "mode": "scoop-smoke",
+      "particles": 2000,
+      "num_envs": 1,
+      "total_rigid_rocks": 2000,
+      "pile_mode": "tall_steep",
+      "init_wall_s": 144.63,
+      "settle": {
+        "nan_detected": false,
+        "tunnel_below_floor_count": 0,
+        "max_speed_m_s": 0.1137,
+        "p95_speed_m_s": 0.035,
+        "pile_peak_z_m": 0.802,
+        "pile_y_span_m": [
+          -2.251,
+          2.138
+        ],
+        "occupied_heightmap_cells": 38
+      },
+      "scoop_smoke": {
+        "peak_in_bucket_count": 1319,
+        "peak_in_bucket_mass_kg": 2005.75,
+        "retained_lifted_count": 602,
+        "retained_lifted_mass_kg": 906.6,
+        "nan_detected": false,
+        "max_tunnel_below_floor_count": 0,
+        "out_of_bounds_count": 0,
+        "peak_rock_speed_m_s": 2.798,
+        "gpu_vram_used_mib": 5197
       }
     }
   ]
