@@ -1,0 +1,54 @@
+{
+  "schema": "wheel_loader_wide_yard_v7_vision_eval_v1",
+  "arm_label": "blind_act",
+  "mode": "masked_rgb_and_robot_state",
+  "chunk_size": 15,
+  "n_action_steps": 5,
+  "use_vae": true,
+  "checkpoint_sha256": "ae5d3e788e6265d486ae0e4847cdbe457c0c3629dca38c0461344ea1c44957f7",
+  "plan_sha256": "a6ccd71452675733657f9cf35223d3b9b441f75b6f89c1be12f435f680399b1e",
+  "vision_contract_sha256": "1a997a543a7ec560a8ef15c7c5d7aa6730191cb78344fd1224565674ccbf2256",
+  "privileged_features_used": false,
+  "held_out_pile_bank_seed": 10000,
+  "particles": 1600,
+  "episodes_per_mode": 1,
+  "total_episodes": 1,
+  "overall_success_rate": 0.0,
+  "overall_mean_final_mass_kg": 20.7,
+  "overall_mean_max_mass_kg": 45.7,
+  "overall_mean_peak_steer_deg": 28.16,
+  "overall_wall_safe_rate": 1.0,
+  "wall_seconds": 15.88,
+  "per_mode": {
+    "twin_peak_residual": {
+      "episodes": 1,
+      "success_rate": 0.0,
+      "mean_final_mass_kg": 20.7,
+      "mean_max_mass_kg": 45.7,
+      "mean_peak_steer_deg": 28.16,
+      "mean_cut_lip_y_m": -0.142,
+      "min_wall_clearance_m": 0.096,
+      "wall_safe_rate": 1.0
+    }
+  },
+  "episodes": [
+    {
+      "mode": "twin_peak_residual",
+      "episode_idx": 0,
+      "spawn": [
+        -3.1,
+        0.0,
+        0.0
+      ],
+      "steps": 102,
+      "succeeded": false,
+      "unsafe": true,
+      "final_mass_kg": 20.7,
+      "max_mass_kg": 45.7,
+      "peak_abs_steer_deg": 28.16,
+      "cut_lip_y_m": -0.142,
+      "min_wall_clearance_m": 0.096,
+      "wall_safe": true
+    }
+  ]
+}

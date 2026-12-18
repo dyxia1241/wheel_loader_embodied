@@ -61,6 +61,7 @@ cd ..
 1. **阶段 2D 权重包**（干净 5/5 与 3A 基线）：`wheel_loader_stage2d_5of5_bundle.tar.gz`（**244 MB**，SHA-256: `240a8d43974fe0f8cf73e38c887b11983835ce8dbfff66134b9cb1659dbf57a1`）
 2. **阶段 3B-v1 权重包**（45 场压测最佳 40/45，均产率 58.07 + 52 铲三工况示范）：`wheel_loader_stage3b_v1_40of45_bundle.tar.gz`（**239 MB**，SHA-256: `55b6116a4a3d1a393ef047d50c2696cbe91bc8c254a5bd826654571184110e53`）
 3. **阶段 3B-v3 轻量权重包**（单峰示范+仅视觉/里程增强消融，45 场压测 40/45，延迟/里程/视觉 30/30 零违规）：`wheel_loader_stage3b_v3_aug_only_40of45_bundle.tar.gz`（**67 MB**，SHA-256: `77132dc2b6170b8f1e7562eb5aa65deba740fcfacf5a869ef8a6fd651b4ecffc`）
+4. **V7 W3 纯视觉 ACT 蒸馏全套包**（纯视觉 ACT 24/24 = 100% & 2,000 颗零样本 12/12 = 100% + 遮盲 ACT + 单步 BC 权重 + 144 集全墙面安全示教）：`wheel_loader_v7_w3_pure_vision_act_bundle.tar.gz`（**314 MB**，SHA-256: `56b35419139b431fb67de29f90d25b85badbf1b953af021503559533fe6bc694`）
 
 在新机器仓库根目录执行：
 
@@ -392,4 +393,83 @@ cd ~/manip_research/wheel_loader_ros2_gazebo/isaaclab
 ../../IsaacLab/env_isaaclab/bin/python scripts/train_wide_yard_v7_rl.py \
   --num-envs 24 --particles 1600 --max-iterations 230 --steps-per-env 64 \
   --output-dir runs/v7_w2_teacher_1600_repro
+```
+
+---
+
+## 8. 复现 V7 W3 零特权纯视觉 ACT（24/24 = 100% + 2,000 颗零样本 12/12 = 100%）
+
+### A. 恢复预训练权重与 144 集示教包（免重训直接复现全部闭环结果）
+
+```bash
+cd ~/manip_research/wheel_loader_ros2_gazebo
+../env_act/bin/hf download dyxia1241/wheel-loader-embodied-stage2d \
+  wheel_loader_v7_w3_pure_vision_act_bundle.tar.gz \
+  wheel_loader_v7_w3_pure_vision_act_bundle.tar.gz.sha256 \
+  --local-dir .
+sha256sum -c wheel_loader_v7_w3_pure_vision_act_bundle.tar.gz.sha256
+tar -xzf wheel_loader_v7_w3_pure_vision_act_bundle.tar.gz
+
+# 1) 离线单测（纯 CPU，目标：4/4 全部通过）
+cd isaaclab
+../../env_act/bin/python tests/test_wide_yard_v7_act_offline.py -v
+
+# 2) 免重训复现 24 集预锁定未见料堆闭环（目标：24/24 = 100%，均 554 kg，零擦墙 95.8%）
+SOCK=/tmp/repro_v7_w3_pv.sock
+rm -f "$SOCK"
+../../env_act/bin/python scripts/serve_wide_yard_v7_act.py \
+  --training-report logs/v7_w3_train/pure_vision_act/training_report.json \
+  --socket "$SOCK" --report /tmp/repro_v7_w3_pv_server.json --threads 4 &
+SPID=$!
+sleep 3
+../../IsaacLab/env_isaaclab/bin/python scripts/eval_wide_yard_v7_act.py \
+  --socket "$SOCK" --particles 1600 --episodes-per-mode 4 \
+  --reset-flush-frames 16 --output-json /tmp/repro_v7_w3_pv_24ep.json
+wait "$SPID"
+
+# 3) 免重训复现 2,000 颗（3.08 t）零样本压测（目标：12/12 = 100%，零擦墙 100%，均 663.6 kg）
+SOCK=/tmp/repro_v7_w3_zs2000.sock
+rm -f "$SOCK"
+../../env_act/bin/python scripts/serve_wide_yard_v7_act.py \
+  --training-report logs/v7_w3_train/pure_vision_act/training_report.json \
+  --socket "$SOCK" --report /tmp/repro_v7_w3_zs2000_server.json --threads 4 &
+SPID=$!
+sleep 3
+../../IsaacLab/env_isaaclab/bin/python scripts/eval_wide_yard_v7_act.py \
+  --socket "$SOCK" --particles 2000 --episodes-per-mode 2 \
+  --reset-flush-frames 16 --output-json /tmp/repro_v7_w3_zs2000.json
+wait "$SPID"
+```
+
+### B. 从零重采 144 集示教并重训三组对照（纯视觉 ACT / 遮盲 ACT / 单步视觉 BC）
+
+```bash
+cd ~/manip_research/wheel_loader_ros2_gazebo/isaaclab
+
+# 1) 采集 8 组隔离料堆种子（2001..2008）× 6 工况 100% 零擦墙示教（严格串行）
+../../IsaacLab/env_isaaclab/bin/python scripts/collect_wide_yard_v7_demos.py \
+  --default-teacher weights/v7_w2/v7_w2_teacher_1600_v3_p2_100pct_actor.pt \
+  --twin-peak-teacher weights/v7_w2/v7_w2_teacher_1600_v3_wall_safe_actor.pt \
+  --pile-seeds 2001 2002 2003 2004 2005 2006 2007 2008 \
+  --episodes-per-mode-seed 3 --reset-flush-frames 16 \
+  --output-dir logs/v7_w3_demos_1600_repro
+
+# 2) 在 env_act 中串行训练三组对照（各约 4.5–5 分钟，RTX 3090）
+../../env_act/bin/python scripts/train_wide_yard_v7_act.py \
+  --dataset-dir logs/v7_w3_demos_1600_repro --arm-label pure_vision_act \
+  --mode rgb_and_robot_state --chunk-size 15 --n-action-steps 5 --use-vae \
+  --steps 6000 --batch-size 24 --aug-vision --aug-odom \
+  --output-dir logs/v7_w3_train_repro/pure_vision_act
+
+../../env_act/bin/python scripts/train_wide_yard_v7_act.py \
+  --dataset-dir logs/v7_w3_demos_1600_repro --arm-label blind_act \
+  --mode masked_rgb_and_robot_state --chunk-size 15 --n-action-steps 5 --use-vae \
+  --steps 6000 --batch-size 24 --aug-vision --aug-odom \
+  --output-dir logs/v7_w3_train_repro/blind_act
+
+../../env_act/bin/python scripts/train_wide_yard_v7_act.py \
+  --dataset-dir logs/v7_w3_demos_1600_repro --arm-label single_step_bc \
+  --mode rgb_and_robot_state --chunk-size 1 --n-action-steps 1 --no-vae \
+  --steps 6000 --batch-size 24 --aug-vision --aug-odom \
+  --output-dir logs/v7_w3_train_repro/single_step_bc
 ```
