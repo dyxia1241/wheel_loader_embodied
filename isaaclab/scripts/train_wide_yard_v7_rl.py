@@ -33,6 +33,10 @@ def _parse_args() -> argparse.Namespace:
     parser.add_argument("--output-dir", type=Path, required=True)
     parser.add_argument("--resume", type=Path, default=None)
     parser.add_argument("--warm-start", type=Path, default=None)
+    parser.add_argument("--w4-smooth-hydraulics", action="store_true", default=False)
+    parser.add_argument("--w4-residual-dr", action="store_true", default=False)
+    parser.add_argument("--w4-physics-dr", action="store_true", default=False)
+    parser.add_argument("--wall-penalty-scale", type=float, default=1.0)
     AppLauncher.add_app_launcher_args(parser)
     args = parser.parse_args()
     args.headless = True
@@ -122,6 +126,10 @@ def main() -> None:
         fixed_pile_mode=args.fixed_pile_mode,
         eval_deterministic_reset=False,
         enable_y_flip_augmentation=True,
+        enable_smooth_hydraulics=bool(args.w4_smooth_hydraulics),
+        enable_residual_depletion_dr=bool(args.w4_residual_dr),
+        enable_physics_dr=bool(args.w4_physics_dr),
+        wall_penalty_scale=float(args.wall_penalty_scale),
     )
     raw_env = gym.make(task_id, cfg=env_cfg)
     wrapped_env = RslRlVecEnvWrapper(raw_env, clip_actions=1.0)

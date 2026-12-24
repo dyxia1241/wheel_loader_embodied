@@ -1,0 +1,1860 @@
+{
+  "schema": "wheel_loader_wide_yard_v7_multiscoop_suite_v1",
+  "policy_label": "v7_w4_multiscoop_act",
+  "checkpoint_sha256": "741acc242e3f068185fe61e82cae29e170bedc443c79c65b3c2ced773a729c80",
+  "privileged_features_used": false,
+  "contract_sha256": "8f38a8d31c0b78ecfc2bc3d1547b915376e67c257def4c596413ba2b6df76964",
+  "contract": {
+    "schema": "wheel_loader_wide_yard_v7_multiscoop_contract_v1",
+    "target_cycles": 3,
+    "episode_budget_s": 280.0,
+    "local_scoop_budget_s": 22.0,
+    "held_out_seed": 10000,
+    "min_cycle_delivered_mass_kg": 200.0,
+    "min_total_delivered_mass_kg": 800.0,
+    "max_cycle_residual_mass_kg": 60.0,
+    "max_lost_earlier_mass_kg": 15.0,
+    "hopper_center_xy": [
+      1.6,
+      -7.8
+    ],
+    "hopper_inner_size_xy": [
+      3.6,
+      3.2
+    ],
+    "hopper_wall_height_m": 1.35,
+    "bay_inner_width_m": 8.4,
+    "bay_x_bounds": [
+      5.4,
+      11.4
+    ],
+    "modes": [
+      "center_mound",
+      "left_eccentric",
+      "right_eccentric",
+      "tall_steep",
+      "flat_spread",
+      "twin_peak_residual"
+    ]
+  },
+  "smooth_hydraulics": true,
+  "hydraulic_config": {
+    "enabled": true,
+    "scoop_boom_vel_limit_rad_s": 0.25,
+    "scoop_bucket_vel_limit_rad_s": 0.36,
+    "dump_boom_vel_limit_rad_s": 0.32,
+    "dump_bucket_vel_limit_rad_s": 0.85,
+    "max_wheel_delta_rad_s": 1.15,
+    "max_steer_delta_rad": 0.14,
+    "max_boom_up_delta_rad": 0.026,
+    "max_boom_down_delta_rad": 0.036,
+    "max_bucket_curl_delta_rad": 0.038,
+    "max_bucket_open_delta_rad": 0.06,
+    "enable_zbar_spill_guard": true,
+    "max_backward_world_pitch_rad": 1.04,
+    "min_scoop_bucket_rad": -0.78
+  },
+  "particles": 1600,
+  "pile_seed": 10000,
+  "scenarios_total": 6,
+  "scenarios_passed": 3,
+  "scenario_pass_rate": 0.5,
+  "cycles_completed": 18,
+  "cycles_target": 18,
+  "mean_delivered_mass_kg": 1168.47,
+  "mean_clearing_ratio": 0.4836,
+  "mean_high_flung_rock_steps": 712.0,
+  "all_wall_safe_rate": 1.0,
+  "wall_seconds": 684.47,
+  "scenarios": [
+    {
+      "mode": "center_mound",
+      "particles": 1600,
+      "target_cycles": 3,
+      "smooth_hydraulics": true,
+      "stage": "complete",
+      "failure_reason": null,
+      "safety_flags": {
+        "loader_flipped": false,
+        "loader_oob": false,
+        "hopper_collision": false,
+        "non_finite": false
+      },
+      "evaluation": {
+        "schema": "wheel_loader_wide_yard_v7_multiscoop_eval_v1",
+        "contract_sha256": "8f38a8d31c0b78ecfc2bc3d1547b915376e67c257def4c596413ba2b6df76964",
+        "passed": true,
+        "elapsed_s": 135.3,
+        "completed_cycles": 3,
+        "target_cycles": 3,
+        "total_delivered_mass_kg": 1293.0,
+        "total_delivered_rocks": 859,
+        "total_pile_mass_kg": 2416.0,
+        "clearing_ratio": 0.5352,
+        "min_bay_wall_clearance_m": 0.064,
+        "all_cycles_wall_safe": true,
+        "total_high_flung_rock_steps": 389,
+        "cycle_verdicts": [
+          {
+            "cycle": 1,
+            "passed": true,
+            "scooped_mass_kg": 537.3,
+            "new_delivered_mass_kg": 448.8,
+            "new_delivered_rocks": 298,
+            "residual_mass_kg": 8.8,
+            "lost_earlier_mass_kg": 0.0,
+            "cut_lip_y_m": -0.086,
+            "peak_abs_steer_deg": 1.7,
+            "min_bay_wall_clearance_m": 1.138,
+            "wall_safe": true,
+            "reasons": []
+          },
+          {
+            "cycle": 2,
+            "passed": true,
+            "scooped_mass_kg": 559.9,
+            "new_delivered_mass_kg": 448.6,
+            "new_delivered_rocks": 301,
+            "residual_mass_kg": 5.8,
+            "lost_earlier_mass_kg": 0.0,
+            "cut_lip_y_m": -0.074,
+            "peak_abs_steer_deg": 1.4,
+            "min_bay_wall_clearance_m": 0.261,
+            "wall_safe": true,
+            "reasons": []
+          },
+          {
+            "cycle": 3,
+            "passed": true,
+            "scooped_mass_kg": 469.2,
+            "new_delivered_mass_kg": 395.6,
+            "new_delivered_rocks": 260,
+            "residual_mass_kg": 4.8,
+            "lost_earlier_mass_kg": 0.0,
+            "cut_lip_y_m": 0.197,
+            "peak_abs_steer_deg": 4.1,
+            "min_bay_wall_clearance_m": 0.064,
+            "wall_safe": true,
+            "reasons": []
+          }
+        ],
+        "reasons": []
+      },
+      "cycle_records": [
+        {
+          "cycle": 1,
+          "scooped_mass_kg": 537.3,
+          "max_scoop_mass_kg": 772.15,
+          "new_delivered_rocks": 298,
+          "new_delivered_mass_kg": 448.8,
+          "cumulative_hopper_mass_kg": 448.8,
+          "residual_mass_kg": 8.75,
+          "lost_earlier_rocks": 0,
+          "lost_earlier_mass_kg": 0.0,
+          "cut_lip_y_m": -0.086,
+          "peak_abs_steer_deg": 1.66,
+          "min_bay_wall_clearance_m": 1.138,
+          "wall_safe": true,
+          "scoop_steps": 70,
+          "cycle_steps": 255,
+          "cycle_seconds": 25.5,
+          "rock_flight": {
+            "steps": 70,
+            "airborne_rock_steps": 189,
+            "high_flung_rock_steps": 61,
+            "unique_high_flung_rocks": 22,
+            "peak_simultaneous_airborne": 26,
+            "peak_simultaneous_high_flung": 10,
+            "max_free_rock_speed_m_s": 6.486,
+            "max_free_rock_vz_m_s": 2.24,
+            "max_free_rock_z_m": 2.842,
+            "peak_p995_free_rock_speed_m_s": 2.931
+          }
+        },
+        {
+          "cycle": 2,
+          "scooped_mass_kg": 559.85,
+          "max_scoop_mass_kg": 687.0,
+          "new_delivered_rocks": 301,
+          "new_delivered_mass_kg": 448.55,
+          "cumulative_hopper_mass_kg": 897.35,
+          "residual_mass_kg": 5.8,
+          "lost_earlier_rocks": 0,
+          "lost_earlier_mass_kg": 0.0,
+          "cut_lip_y_m": -0.074,
+          "peak_abs_steer_deg": 1.45,
+          "min_bay_wall_clearance_m": 0.261,
+          "wall_safe": true,
+          "scoop_steps": 74,
+          "cycle_steps": 259,
+          "cycle_seconds": 25.9,
+          "rock_flight": {
+            "steps": 73,
+            "airborne_rock_steps": 282,
+            "high_flung_rock_steps": 141,
+            "unique_high_flung_rocks": 38,
+            "peak_simultaneous_airborne": 41,
+            "peak_simultaneous_high_flung": 21,
+            "max_free_rock_speed_m_s": 7.574,
+            "max_free_rock_vz_m_s": 2.325,
+            "max_free_rock_z_m": 3.34,
+            "peak_p995_free_rock_speed_m_s": 3.378
+          }
+        },
+        {
+          "cycle": 3,
+          "scooped_mass_kg": 469.25,
+          "max_scoop_mass_kg": 575.65,
+          "new_delivered_rocks": 260,
+          "new_delivered_mass_kg": 395.6,
+          "cumulative_hopper_mass_kg": 1292.95,
+          "residual_mass_kg": 4.75,
+          "lost_earlier_rocks": 0,
+          "lost_earlier_mass_kg": 0.0,
+          "cut_lip_y_m": 0.197,
+          "peak_abs_steer_deg": 4.06,
+          "min_bay_wall_clearance_m": 0.064,
+          "wall_safe": true,
+          "scoop_steps": 80,
+          "cycle_steps": 266,
+          "cycle_seconds": 26.6,
+          "rock_flight": {
+            "steps": 79,
+            "airborne_rock_steps": 324,
+            "high_flung_rock_steps": 187,
+            "unique_high_flung_rocks": 54,
+            "peak_simultaneous_airborne": 45,
+            "peak_simultaneous_high_flung": 33,
+            "max_free_rock_speed_m_s": 33.429,
+            "max_free_rock_vz_m_s": 32.101,
+            "max_free_rock_z_m": 42.695,
+            "peak_p995_free_rock_speed_m_s": 4.427
+          }
+        }
+      ],
+      "stage_history": [
+        {
+          "from": "execute_scoop",
+          "to": "reverse_to_v_apex",
+          "cycle": 1,
+          "step": 69,
+          "elapsed_s": 6.9,
+          "stage_steps": 69,
+          "note": "scoop_done_mass=537.3kg"
+        },
+        {
+          "from": "reverse_to_v_apex",
+          "to": "haul_to_hopper",
+          "cycle": 1,
+          "step": 113,
+          "elapsed_s": 11.3,
+          "stage_steps": 44,
+          "note": "apex=(-3.92,2.02),ryaw=-42.5deg,hop_brg=-59.5deg"
+        },
+        {
+          "from": "haul_to_hopper",
+          "to": "dump_and_clear",
+          "cycle": 1,
+          "step": 155,
+          "elapsed_s": 15.5,
+          "stage_steps": 42,
+          "note": "bkt=(1.90,-6.74),hdg=-65.2deg,clr=0.57m"
+        },
+        {
+          "from": "dump_and_clear",
+          "to": "return_to_apron",
+          "cycle": 2,
+          "step": 255,
+          "elapsed_s": 25.5,
+          "stage_steps": 100,
+          "note": "cycle_1_deliv=448.8kg_return_for_cycle_2"
+        },
+        {
+          "from": "return_to_apron",
+          "to": "execute_scoop",
+          "cycle": 2,
+          "step": 545,
+          "elapsed_s": 54.5,
+          "stage_steps": 290,
+          "note": "apron_ready=(-2.97,-0.01,yaw=-1.3deg)"
+        },
+        {
+          "from": "execute_scoop",
+          "to": "reverse_to_v_apex",
+          "cycle": 2,
+          "step": 618,
+          "elapsed_s": 61.8,
+          "stage_steps": 73,
+          "note": "scoop_done_mass=559.9kg"
+        },
+        {
+          "from": "reverse_to_v_apex",
+          "to": "haul_to_hopper",
+          "cycle": 2,
+          "step": 662,
+          "elapsed_s": 66.2,
+          "stage_steps": 44,
+          "note": "apex=(-4.15,1.93),ryaw=-42.1deg,hop_brg=-58.2deg"
+        },
+        {
+          "from": "haul_to_hopper",
+          "to": "dump_and_clear",
+          "cycle": 2,
+          "step": 704,
+          "elapsed_s": 70.4,
+          "stage_steps": 42,
+          "note": "bkt=(1.84,-6.72),hdg=-63.6deg,clr=0.54m"
+        },
+        {
+          "from": "dump_and_clear",
+          "to": "return_to_apron",
+          "cycle": 3,
+          "step": 804,
+          "elapsed_s": 80.4,
+          "stage_steps": 100,
+          "note": "cycle_2_deliv=448.5kg_return_for_cycle_3"
+        },
+        {
+          "from": "return_to_apron",
+          "to": "execute_scoop",
+          "cycle": 3,
+          "step": 1087,
+          "elapsed_s": 108.7,
+          "stage_steps": 283,
+          "note": "apron_ready=(-3.00,0.02,yaw=-1.1deg)"
+        },
+        {
+          "from": "execute_scoop",
+          "to": "reverse_to_v_apex",
+          "cycle": 3,
+          "step": 1166,
+          "elapsed_s": 116.6,
+          "stage_steps": 79,
+          "note": "scoop_done_mass=469.2kg"
+        },
+        {
+          "from": "reverse_to_v_apex",
+          "to": "haul_to_hopper",
+          "cycle": 3,
+          "step": 1210,
+          "elapsed_s": 121.0,
+          "stage_steps": 44,
+          "note": "apex=(-4.49,1.80),ryaw=-39.8deg,hop_brg=-56.4deg"
+        },
+        {
+          "from": "haul_to_hopper",
+          "to": "dump_and_clear",
+          "cycle": 3,
+          "step": 1253,
+          "elapsed_s": 125.3,
+          "stage_steps": 43,
+          "note": "bkt=(1.82,-6.70),hdg=-62.0deg,clr=0.49m"
+        },
+        {
+          "from": "dump_and_clear",
+          "to": "complete",
+          "cycle": 3,
+          "step": 1353,
+          "elapsed_s": 135.3,
+          "stage_steps": 100,
+          "note": "completed_3_cycles_total=1292.9kg"
+        }
+      ],
+      "wall_seconds": 110.28,
+      "video_path": null
+    },
+    {
+      "mode": "left_eccentric",
+      "particles": 1600,
+      "target_cycles": 3,
+      "smooth_hydraulics": true,
+      "stage": "complete",
+      "failure_reason": null,
+      "safety_flags": {
+        "loader_flipped": false,
+        "loader_oob": false,
+        "hopper_collision": false,
+        "non_finite": false
+      },
+      "evaluation": {
+        "schema": "wheel_loader_wide_yard_v7_multiscoop_eval_v1",
+        "contract_sha256": "8f38a8d31c0b78ecfc2bc3d1547b915376e67c257def4c596413ba2b6df76964",
+        "passed": true,
+        "elapsed_s": 168.4,
+        "completed_cycles": 3,
+        "target_cycles": 3,
+        "total_delivered_mass_kg": 1356.0,
+        "total_delivered_rocks": 899,
+        "total_pile_mass_kg": 2416.0,
+        "clearing_ratio": 0.5612,
+        "min_bay_wall_clearance_m": 0.062,
+        "all_cycles_wall_safe": true,
+        "total_high_flung_rock_steps": 1380,
+        "cycle_verdicts": [
+          {
+            "cycle": 1,
+            "passed": true,
+            "scooped_mass_kg": 582.5,
+            "new_delivered_mass_kg": 532.8,
+            "new_delivered_rocks": 353,
+            "residual_mass_kg": 4.1,
+            "lost_earlier_mass_kg": 0.0,
+            "cut_lip_y_m": 1.804,
+            "peak_abs_steer_deg": 21.3,
+            "min_bay_wall_clearance_m": 0.916,
+            "wall_safe": true,
+            "reasons": []
+          },
+          {
+            "cycle": 2,
+            "passed": true,
+            "scooped_mass_kg": 701.6,
+            "new_delivered_mass_kg": 597.5,
+            "new_delivered_rocks": 401,
+            "residual_mass_kg": 4.1,
+            "lost_earlier_mass_kg": 0.0,
+            "cut_lip_y_m": 1.875,
+            "peak_abs_steer_deg": 21.8,
+            "min_bay_wall_clearance_m": 0.066,
+            "wall_safe": true,
+            "reasons": []
+          },
+          {
+            "cycle": 3,
+            "passed": true,
+            "scooped_mass_kg": 223.9,
+            "new_delivered_mass_kg": 225.7,
+            "new_delivered_rocks": 145,
+            "residual_mass_kg": 4.2,
+            "lost_earlier_mass_kg": 0.0,
+            "cut_lip_y_m": 2.191,
+            "peak_abs_steer_deg": 22.1,
+            "min_bay_wall_clearance_m": 0.062,
+            "wall_safe": true,
+            "reasons": []
+          }
+        ],
+        "reasons": []
+      },
+      "cycle_records": [
+        {
+          "cycle": 1,
+          "scooped_mass_kg": 582.5,
+          "max_scoop_mass_kg": 828.75,
+          "new_delivered_rocks": 353,
+          "new_delivered_mass_kg": 532.75,
+          "cumulative_hopper_mass_kg": 532.75,
+          "residual_mass_kg": 4.1,
+          "lost_earlier_rocks": 0,
+          "lost_earlier_mass_kg": 0.0,
+          "cut_lip_y_m": 1.804,
+          "peak_abs_steer_deg": 21.31,
+          "min_bay_wall_clearance_m": 0.916,
+          "wall_safe": true,
+          "scoop_steps": 72,
+          "cycle_steps": 320,
+          "cycle_seconds": 32.0,
+          "rock_flight": {
+            "steps": 72,
+            "airborne_rock_steps": 249,
+            "high_flung_rock_steps": 107,
+            "unique_high_flung_rocks": 20,
+            "peak_simultaneous_airborne": 32,
+            "peak_simultaneous_high_flung": 15,
+            "max_free_rock_speed_m_s": 7.307,
+            "max_free_rock_vz_m_s": 2.225,
+            "max_free_rock_z_m": 3.335,
+            "peak_p995_free_rock_speed_m_s": 2.619
+          }
+        },
+        {
+          "cycle": 2,
+          "scooped_mass_kg": 701.65,
+          "max_scoop_mass_kg": 992.55,
+          "new_delivered_rocks": 401,
+          "new_delivered_mass_kg": 597.55,
+          "cumulative_hopper_mass_kg": 1130.3,
+          "residual_mass_kg": 4.1,
+          "lost_earlier_rocks": 0,
+          "lost_earlier_mass_kg": 0.0,
+          "cut_lip_y_m": 1.875,
+          "peak_abs_steer_deg": 21.8,
+          "min_bay_wall_clearance_m": 0.066,
+          "wall_safe": true,
+          "scoop_steps": 82,
+          "cycle_steps": 409,
+          "cycle_seconds": 40.9,
+          "rock_flight": {
+            "steps": 81,
+            "airborne_rock_steps": 771,
+            "high_flung_rock_steps": 524,
+            "unique_high_flung_rocks": 71,
+            "peak_simultaneous_airborne": 56,
+            "peak_simultaneous_high_flung": 26,
+            "max_free_rock_speed_m_s": 7.708,
+            "max_free_rock_vz_m_s": 7.674,
+            "max_free_rock_z_m": 3.088,
+            "peak_p995_free_rock_speed_m_s": 4.4
+          }
+        },
+        {
+          "cycle": 3,
+          "scooped_mass_kg": 223.9,
+          "max_scoop_mass_kg": 357.95,
+          "new_delivered_rocks": 145,
+          "new_delivered_mass_kg": 225.65,
+          "cumulative_hopper_mass_kg": 1355.95,
+          "residual_mass_kg": 4.25,
+          "lost_earlier_rocks": 0,
+          "lost_earlier_mass_kg": 0.0,
+          "cut_lip_y_m": 2.191,
+          "peak_abs_steer_deg": 22.14,
+          "min_bay_wall_clearance_m": 0.062,
+          "wall_safe": true,
+          "scoop_steps": 82,
+          "cycle_steps": 389,
+          "cycle_seconds": 38.9,
+          "rock_flight": {
+            "steps": 81,
+            "airborne_rock_steps": 831,
+            "high_flung_rock_steps": 749,
+            "unique_high_flung_rocks": 75,
+            "peak_simultaneous_airborne": 39,
+            "peak_simultaneous_high_flung": 36,
+            "max_free_rock_speed_m_s": 12.633,
+            "max_free_rock_vz_m_s": 11.45,
+            "max_free_rock_z_m": 8.365,
+            "peak_p995_free_rock_speed_m_s": 3.287
+          }
+        }
+      ],
+      "stage_history": [
+        {
+          "from": "execute_scoop",
+          "to": "reverse_to_v_apex",
+          "cycle": 1,
+          "step": 71,
+          "elapsed_s": 7.1,
+          "stage_steps": 71,
+          "note": "scoop_done_mass=582.5kg"
+        },
+        {
+          "from": "reverse_to_v_apex",
+          "to": "haul_to_hopper",
+          "cycle": 1,
+          "step": 119,
+          "elapsed_s": 11.9,
+          "stage_steps": 48,
+          "note": "apex=(-5.47,1.68),ryaw=-35.6deg,hop_brg=-51.9deg"
+        },
+        {
+          "from": "haul_to_hopper",
+          "to": "dump_and_clear",
+          "cycle": 1,
+          "step": 221,
+          "elapsed_s": 22.1,
+          "stage_steps": 102,
+          "note": "bkt=(0.90,-6.72),hdg=-60.8deg,clr=0.88m"
+        },
+        {
+          "from": "dump_and_clear",
+          "to": "return_to_apron",
+          "cycle": 2,
+          "step": 320,
+          "elapsed_s": 32.0,
+          "stage_steps": 99,
+          "note": "cycle_1_deliv=532.8kg_return_for_cycle_2"
+        },
+        {
+          "from": "return_to_apron",
+          "to": "execute_scoop",
+          "cycle": 2,
+          "step": 604,
+          "elapsed_s": 60.4,
+          "stage_steps": 284,
+          "note": "apron_ready=(-2.98,-0.03,yaw=-1.2deg)"
+        },
+        {
+          "from": "execute_scoop",
+          "to": "reverse_to_v_apex",
+          "cycle": 2,
+          "step": 685,
+          "elapsed_s": 68.5,
+          "stage_steps": 81,
+          "note": "scoop_done_mass=701.7kg"
+        },
+        {
+          "from": "reverse_to_v_apex",
+          "to": "haul_to_hopper",
+          "cycle": 2,
+          "step": 768,
+          "elapsed_s": 76.8,
+          "stage_steps": 83,
+          "note": "apex=(-8.97,6.67),ryaw=-78.3deg,hop_brg=-53.0deg"
+        },
+        {
+          "from": "haul_to_hopper",
+          "to": "dump_and_clear",
+          "cycle": 2,
+          "step": 915,
+          "elapsed_s": 91.5,
+          "stage_steps": 147,
+          "note": "bkt=(0.70,-6.69),hdg=-59.7deg,clr=1.08m"
+        },
+        {
+          "from": "dump_and_clear",
+          "to": "return_to_apron",
+          "cycle": 3,
+          "step": 1013,
+          "elapsed_s": 101.3,
+          "stage_steps": 98,
+          "note": "cycle_2_deliv=597.5kg_return_for_cycle_3"
+        },
+        {
+          "from": "return_to_apron",
+          "to": "execute_scoop",
+          "cycle": 3,
+          "step": 1295,
+          "elapsed_s": 129.5,
+          "stage_steps": 282,
+          "note": "apron_ready=(-2.99,0.00,yaw=-0.9deg)"
+        },
+        {
+          "from": "execute_scoop",
+          "to": "reverse_to_v_apex",
+          "cycle": 3,
+          "step": 1376,
+          "elapsed_s": 137.6,
+          "stage_steps": 81,
+          "note": "scoop_done_mass=223.9kg"
+        },
+        {
+          "from": "reverse_to_v_apex",
+          "to": "haul_to_hopper",
+          "cycle": 3,
+          "step": 1458,
+          "elapsed_s": 145.8,
+          "stage_steps": 82,
+          "note": "apex=(-9.04,5.92),ryaw=-73.2deg,hop_brg=-51.3deg"
+        },
+        {
+          "from": "haul_to_hopper",
+          "to": "dump_and_clear",
+          "cycle": 3,
+          "step": 1596,
+          "elapsed_s": 159.6,
+          "stage_steps": 138,
+          "note": "bkt=(0.73,-6.69),hdg=-59.7deg,clr=1.04m"
+        },
+        {
+          "from": "dump_and_clear",
+          "to": "complete",
+          "cycle": 3,
+          "step": 1684,
+          "elapsed_s": 168.4,
+          "stage_steps": 88,
+          "note": "completed_3_cycles_total=1355.9kg"
+        }
+      ],
+      "wall_seconds": 141.81,
+      "video_path": null
+    },
+    {
+      "mode": "right_eccentric",
+      "particles": 1600,
+      "target_cycles": 3,
+      "smooth_hydraulics": true,
+      "stage": "complete",
+      "failure_reason": null,
+      "safety_flags": {
+        "loader_flipped": false,
+        "loader_oob": false,
+        "hopper_collision": false,
+        "non_finite": false
+      },
+      "evaluation": {
+        "schema": "wheel_loader_wide_yard_v7_multiscoop_eval_v1",
+        "contract_sha256": "8f38a8d31c0b78ecfc2bc3d1547b915376e67c257def4c596413ba2b6df76964",
+        "passed": false,
+        "elapsed_s": 134.6,
+        "completed_cycles": 3,
+        "target_cycles": 3,
+        "total_delivered_mass_kg": 1179.8,
+        "total_delivered_rocks": 786,
+        "total_pile_mass_kg": 2416.0,
+        "clearing_ratio": 0.4883,
+        "min_bay_wall_clearance_m": 0.058,
+        "all_cycles_wall_safe": true,
+        "total_high_flung_rock_steps": 855,
+        "cycle_verdicts": [
+          {
+            "cycle": 1,
+            "passed": true,
+            "scooped_mass_kg": 670.8,
+            "new_delivered_mass_kg": 507.4,
+            "new_delivered_rocks": 339,
+            "residual_mass_kg": 9.8,
+            "lost_earlier_mass_kg": 0.0,
+            "cut_lip_y_m": -1.765,
+            "peak_abs_steer_deg": 20.5,
+            "min_bay_wall_clearance_m": 0.492,
+            "wall_safe": true,
+            "reasons": []
+          },
+          {
+            "cycle": 2,
+            "passed": true,
+            "scooped_mass_kg": 726.0,
+            "new_delivered_mass_kg": 553.5,
+            "new_delivered_rocks": 370,
+            "residual_mass_kg": 0.0,
+            "lost_earlier_mass_kg": 0.0,
+            "cut_lip_y_m": -2.128,
+            "peak_abs_steer_deg": 20.4,
+            "min_bay_wall_clearance_m": 0.064,
+            "wall_safe": true,
+            "reasons": []
+          },
+          {
+            "cycle": 3,
+            "passed": false,
+            "scooped_mass_kg": 132.2,
+            "new_delivered_mass_kg": 118.8,
+            "new_delivered_rocks": 77,
+            "residual_mass_kg": 3.6,
+            "lost_earlier_mass_kg": 0.0,
+            "cut_lip_y_m": -2.04,
+            "peak_abs_steer_deg": 19.6,
+            "min_bay_wall_clearance_m": 0.058,
+            "wall_safe": true,
+            "reasons": [
+              "delivered_below_min:118.8<200.0"
+            ]
+          }
+        ],
+        "reasons": [
+          "cycle_3:delivered_below_min:118.8<200.0"
+        ]
+      },
+      "cycle_records": [
+        {
+          "cycle": 1,
+          "scooped_mass_kg": 670.8,
+          "max_scoop_mass_kg": 907.65,
+          "new_delivered_rocks": 339,
+          "new_delivered_mass_kg": 507.45,
+          "cumulative_hopper_mass_kg": 507.45,
+          "residual_mass_kg": 9.75,
+          "lost_earlier_rocks": 0,
+          "lost_earlier_mass_kg": 0.0,
+          "cut_lip_y_m": -1.765,
+          "peak_abs_steer_deg": 20.48,
+          "min_bay_wall_clearance_m": 0.492,
+          "wall_safe": true,
+          "scoop_steps": 73,
+          "cycle_steps": 249,
+          "cycle_seconds": 24.9,
+          "rock_flight": {
+            "steps": 73,
+            "airborne_rock_steps": 195,
+            "high_flung_rock_steps": 84,
+            "unique_high_flung_rocks": 25,
+            "peak_simultaneous_airborne": 26,
+            "peak_simultaneous_high_flung": 12,
+            "max_free_rock_speed_m_s": 7.082,
+            "max_free_rock_vz_m_s": 2.648,
+            "max_free_rock_z_m": 2.752,
+            "peak_p995_free_rock_speed_m_s": 2.675
+          }
+        },
+        {
+          "cycle": 2,
+          "scooped_mass_kg": 725.95,
+          "max_scoop_mass_kg": 1003.05,
+          "new_delivered_rocks": 370,
+          "new_delivered_mass_kg": 553.5,
+          "cumulative_hopper_mass_kg": 1060.95,
+          "residual_mass_kg": 0.0,
+          "lost_earlier_rocks": 0,
+          "lost_earlier_mass_kg": 0.0,
+          "cut_lip_y_m": -2.128,
+          "peak_abs_steer_deg": 20.35,
+          "min_bay_wall_clearance_m": 0.064,
+          "wall_safe": true,
+          "scoop_steps": 82,
+          "cycle_steps": 260,
+          "cycle_seconds": 26.0,
+          "rock_flight": {
+            "steps": 81,
+            "airborne_rock_steps": 664,
+            "high_flung_rock_steps": 399,
+            "unique_high_flung_rocks": 89,
+            "peak_simultaneous_airborne": 65,
+            "peak_simultaneous_high_flung": 38,
+            "max_free_rock_speed_m_s": 9.505,
+            "max_free_rock_vz_m_s": 6.203,
+            "max_free_rock_z_m": 2.918,
+            "peak_p995_free_rock_speed_m_s": 5.219
+          }
+        },
+        {
+          "cycle": 3,
+          "scooped_mass_kg": 132.25,
+          "max_scoop_mass_kg": 252.55,
+          "new_delivered_rocks": 77,
+          "new_delivered_mass_kg": 118.85,
+          "cumulative_hopper_mass_kg": 1179.8,
+          "residual_mass_kg": 3.6,
+          "lost_earlier_rocks": 0,
+          "lost_earlier_mass_kg": 0.0,
+          "cut_lip_y_m": -2.04,
+          "peak_abs_steer_deg": 19.57,
+          "min_bay_wall_clearance_m": 0.058,
+          "wall_safe": true,
+          "scoop_steps": 80,
+          "cycle_steps": 240,
+          "cycle_seconds": 24.0,
+          "rock_flight": {
+            "steps": 79,
+            "airborne_rock_steps": 472,
+            "high_flung_rock_steps": 372,
+            "unique_high_flung_rocks": 63,
+            "peak_simultaneous_airborne": 19,
+            "peak_simultaneous_high_flung": 18,
+            "max_free_rock_speed_m_s": 9.894,
+            "max_free_rock_vz_m_s": 8.662,
+            "max_free_rock_z_m": 5.527,
+            "peak_p995_free_rock_speed_m_s": 3.334
+          }
+        }
+      ],
+      "stage_history": [
+        {
+          "from": "execute_scoop",
+          "to": "reverse_to_v_apex",
+          "cycle": 1,
+          "step": 72,
+          "elapsed_s": 7.2,
+          "stage_steps": 72,
+          "note": "scoop_done_mass=670.8kg"
+        },
+        {
+          "from": "reverse_to_v_apex",
+          "to": "haul_to_hopper",
+          "cycle": 1,
+          "step": 110,
+          "elapsed_s": 11.0,
+          "stage_steps": 38,
+          "note": "apex=(-3.26,1.75),ryaw=-45.1deg,hop_brg=-61.9deg"
+        },
+        {
+          "from": "haul_to_hopper",
+          "to": "dump_and_clear",
+          "cycle": 1,
+          "step": 149,
+          "elapsed_s": 14.9,
+          "stage_steps": 39,
+          "note": "bkt=(1.96,-6.74),hdg=-67.0deg,clr=0.64m"
+        },
+        {
+          "from": "dump_and_clear",
+          "to": "return_to_apron",
+          "cycle": 2,
+          "step": 249,
+          "elapsed_s": 24.9,
+          "stage_steps": 100,
+          "note": "cycle_1_deliv=507.5kg_return_for_cycle_2"
+        },
+        {
+          "from": "return_to_apron",
+          "to": "execute_scoop",
+          "cycle": 2,
+          "step": 546,
+          "elapsed_s": 54.6,
+          "stage_steps": 297,
+          "note": "apron_ready=(-2.96,0.03,yaw=-1.8deg)"
+        },
+        {
+          "from": "execute_scoop",
+          "to": "reverse_to_v_apex",
+          "cycle": 2,
+          "step": 627,
+          "elapsed_s": 62.7,
+          "stage_steps": 81,
+          "note": "scoop_done_mass=725.9kg"
+        },
+        {
+          "from": "reverse_to_v_apex",
+          "to": "haul_to_hopper",
+          "cycle": 2,
+          "step": 664,
+          "elapsed_s": 66.4,
+          "stage_steps": 37,
+          "note": "apex=(-2.93,1.75),ryaw=-46.6deg,hop_brg=-63.5deg"
+        },
+        {
+          "from": "haul_to_hopper",
+          "to": "dump_and_clear",
+          "cycle": 2,
+          "step": 702,
+          "elapsed_s": 70.2,
+          "stage_steps": 38,
+          "note": "bkt=(1.99,-6.70),hdg=-68.5deg,clr=0.73m"
+        },
+        {
+          "from": "dump_and_clear",
+          "to": "return_to_apron",
+          "cycle": 3,
+          "step": 806,
+          "elapsed_s": 80.6,
+          "stage_steps": 104,
+          "note": "cycle_2_deliv=553.5kg_return_for_cycle_3"
+        },
+        {
+          "from": "return_to_apron",
+          "to": "execute_scoop",
+          "cycle": 3,
+          "step": 1106,
+          "elapsed_s": 110.6,
+          "stage_steps": 300,
+          "note": "apron_ready=(-2.95,0.05,yaw=-2.4deg)"
+        },
+        {
+          "from": "execute_scoop",
+          "to": "reverse_to_v_apex",
+          "cycle": 3,
+          "step": 1185,
+          "elapsed_s": 118.5,
+          "stage_steps": 79,
+          "note": "scoop_done_mass=132.2kg"
+        },
+        {
+          "from": "reverse_to_v_apex",
+          "to": "haul_to_hopper",
+          "cycle": 3,
+          "step": 1223,
+          "elapsed_s": 122.3,
+          "stage_steps": 38,
+          "note": "apex=(-2.66,1.97),ryaw=-49.0deg,hop_brg=-65.4deg"
+        },
+        {
+          "from": "haul_to_hopper",
+          "to": "dump_and_clear",
+          "cycle": 3,
+          "step": 1261,
+          "elapsed_s": 126.1,
+          "stage_steps": 38,
+          "note": "bkt=(1.98,-6.75),hdg=-70.5deg,clr=0.72m"
+        },
+        {
+          "from": "dump_and_clear",
+          "to": "complete",
+          "cycle": 3,
+          "step": 1346,
+          "elapsed_s": 134.6,
+          "stage_steps": 85,
+          "note": "completed_3_cycles_total=1179.8kg"
+        }
+      ],
+      "wall_seconds": 110.01,
+      "video_path": null
+    },
+    {
+      "mode": "tall_steep",
+      "particles": 1600,
+      "target_cycles": 3,
+      "smooth_hydraulics": true,
+      "stage": "complete",
+      "failure_reason": null,
+      "safety_flags": {
+        "loader_flipped": false,
+        "loader_oob": false,
+        "hopper_collision": false,
+        "non_finite": false
+      },
+      "evaluation": {
+        "schema": "wheel_loader_wide_yard_v7_multiscoop_eval_v1",
+        "contract_sha256": "8f38a8d31c0b78ecfc2bc3d1547b915376e67c257def4c596413ba2b6df76964",
+        "passed": false,
+        "elapsed_s": 134.5,
+        "completed_cycles": 3,
+        "target_cycles": 3,
+        "total_delivered_mass_kg": 1288.2,
+        "total_delivered_rocks": 856,
+        "total_pile_mass_kg": 2416.0,
+        "clearing_ratio": 0.5332,
+        "min_bay_wall_clearance_m": 0.062,
+        "all_cycles_wall_safe": true,
+        "total_high_flung_rock_steps": 618,
+        "cycle_verdicts": [
+          {
+            "cycle": 1,
+            "passed": true,
+            "scooped_mass_kg": 598.0,
+            "new_delivered_mass_kg": 488.2,
+            "new_delivered_rocks": 323,
+            "residual_mass_kg": 4.1,
+            "lost_earlier_mass_kg": 0.0,
+            "cut_lip_y_m": -0.225,
+            "peak_abs_steer_deg": 4.1,
+            "min_bay_wall_clearance_m": 0.742,
+            "wall_safe": true,
+            "reasons": []
+          },
+          {
+            "cycle": 2,
+            "passed": true,
+            "scooped_mass_kg": 928.8,
+            "new_delivered_mass_kg": 656.9,
+            "new_delivered_rocks": 441,
+            "residual_mass_kg": 0.0,
+            "lost_earlier_mass_kg": 0.0,
+            "cut_lip_y_m": 0.178,
+            "peak_abs_steer_deg": 3.6,
+            "min_bay_wall_clearance_m": 0.068,
+            "wall_safe": true,
+            "reasons": []
+          },
+          {
+            "cycle": 3,
+            "passed": false,
+            "scooped_mass_kg": 174.2,
+            "new_delivered_mass_kg": 143.1,
+            "new_delivered_rocks": 92,
+            "residual_mass_kg": 6.3,
+            "lost_earlier_mass_kg": 0.0,
+            "cut_lip_y_m": -0.159,
+            "peak_abs_steer_deg": 4.3,
+            "min_bay_wall_clearance_m": 0.062,
+            "wall_safe": true,
+            "reasons": [
+              "delivered_below_min:143.1<200.0"
+            ]
+          }
+        ],
+        "reasons": [
+          "cycle_3:delivered_below_min:143.1<200.0"
+        ]
+      },
+      "cycle_records": [
+        {
+          "cycle": 1,
+          "scooped_mass_kg": 597.95,
+          "max_scoop_mass_kg": 869.3,
+          "new_delivered_rocks": 323,
+          "new_delivered_mass_kg": 488.25,
+          "cumulative_hopper_mass_kg": 488.25,
+          "residual_mass_kg": 4.1,
+          "lost_earlier_rocks": 0,
+          "lost_earlier_mass_kg": 0.0,
+          "cut_lip_y_m": -0.225,
+          "peak_abs_steer_deg": 4.13,
+          "min_bay_wall_clearance_m": 0.742,
+          "wall_safe": true,
+          "scoop_steps": 72,
+          "cycle_steps": 261,
+          "cycle_seconds": 26.1,
+          "rock_flight": {
+            "steps": 72,
+            "airborne_rock_steps": 213,
+            "high_flung_rock_steps": 100,
+            "unique_high_flung_rocks": 32,
+            "peak_simultaneous_airborne": 38,
+            "peak_simultaneous_high_flung": 18,
+            "max_free_rock_speed_m_s": 6.597,
+            "max_free_rock_vz_m_s": 2.231,
+            "max_free_rock_z_m": 2.946,
+            "peak_p995_free_rock_speed_m_s": 2.553
+          }
+        },
+        {
+          "cycle": 2,
+          "scooped_mass_kg": 928.8,
+          "max_scoop_mass_kg": 1092.9,
+          "new_delivered_rocks": 441,
+          "new_delivered_mass_kg": 656.85,
+          "cumulative_hopper_mass_kg": 1145.1,
+          "residual_mass_kg": 0.0,
+          "lost_earlier_rocks": 0,
+          "lost_earlier_mass_kg": 0.0,
+          "cut_lip_y_m": 0.178,
+          "peak_abs_steer_deg": 3.61,
+          "min_bay_wall_clearance_m": 0.068,
+          "wall_safe": true,
+          "scoop_steps": 82,
+          "cycle_steps": 279,
+          "cycle_seconds": 27.9,
+          "rock_flight": {
+            "steps": 81,
+            "airborne_rock_steps": 622,
+            "high_flung_rock_steps": 395,
+            "unique_high_flung_rocks": 78,
+            "peak_simultaneous_airborne": 73,
+            "peak_simultaneous_high_flung": 39,
+            "max_free_rock_speed_m_s": 8.291,
+            "max_free_rock_vz_m_s": 8.234,
+            "max_free_rock_z_m": 3.135,
+            "peak_p995_free_rock_speed_m_s": 5.991
+          }
+        },
+        {
+          "cycle": 3,
+          "scooped_mass_kg": 174.15,
+          "max_scoop_mass_kg": 219.75,
+          "new_delivered_rocks": 92,
+          "new_delivered_mass_kg": 143.1,
+          "cumulative_hopper_mass_kg": 1288.2,
+          "residual_mass_kg": 6.3,
+          "lost_earlier_rocks": 0,
+          "lost_earlier_mass_kg": 0.0,
+          "cut_lip_y_m": -0.159,
+          "peak_abs_steer_deg": 4.29,
+          "min_bay_wall_clearance_m": 0.062,
+          "wall_safe": true,
+          "scoop_steps": 75,
+          "cycle_steps": 247,
+          "cycle_seconds": 24.7,
+          "rock_flight": {
+            "steps": 74,
+            "airborne_rock_steps": 192,
+            "high_flung_rock_steps": 123,
+            "unique_high_flung_rocks": 45,
+            "peak_simultaneous_airborne": 21,
+            "peak_simultaneous_high_flung": 21,
+            "max_free_rock_speed_m_s": 7.022,
+            "max_free_rock_vz_m_s": 5.399,
+            "max_free_rock_z_m": 3.382,
+            "peak_p995_free_rock_speed_m_s": 3.55
+          }
+        }
+      ],
+      "stage_history": [
+        {
+          "from": "execute_scoop",
+          "to": "reverse_to_v_apex",
+          "cycle": 1,
+          "step": 71,
+          "elapsed_s": 7.1,
+          "stage_steps": 71,
+          "note": "scoop_done_mass=597.9kg"
+        },
+        {
+          "from": "reverse_to_v_apex",
+          "to": "haul_to_hopper",
+          "cycle": 1,
+          "step": 114,
+          "elapsed_s": 11.4,
+          "stage_steps": 43,
+          "note": "apex=(-4.01,1.89),ryaw=-41.8deg,hop_brg=-58.7deg"
+        },
+        {
+          "from": "haul_to_hopper",
+          "to": "dump_and_clear",
+          "cycle": 1,
+          "step": 156,
+          "elapsed_s": 15.6,
+          "stage_steps": 42,
+          "note": "bkt=(1.88,-6.69),hdg=-64.3deg,clr=0.60m"
+        },
+        {
+          "from": "dump_and_clear",
+          "to": "return_to_apron",
+          "cycle": 2,
+          "step": 261,
+          "elapsed_s": 26.1,
+          "stage_steps": 105,
+          "note": "cycle_1_deliv=488.2kg_return_for_cycle_2"
+        },
+        {
+          "from": "return_to_apron",
+          "to": "execute_scoop",
+          "cycle": 2,
+          "step": 544,
+          "elapsed_s": 54.4,
+          "stage_steps": 283,
+          "note": "apron_ready=(-3.00,0.00,yaw=-1.2deg)"
+        },
+        {
+          "from": "execute_scoop",
+          "to": "reverse_to_v_apex",
+          "cycle": 2,
+          "step": 625,
+          "elapsed_s": 62.5,
+          "stage_steps": 81,
+          "note": "scoop_done_mass=928.8kg"
+        },
+        {
+          "from": "reverse_to_v_apex",
+          "to": "haul_to_hopper",
+          "cycle": 2,
+          "step": 669,
+          "elapsed_s": 66.9,
+          "stage_steps": 44,
+          "note": "apex=(-4.49,1.83),ryaw=-40.7deg,hop_brg=-56.4deg"
+        },
+        {
+          "from": "haul_to_hopper",
+          "to": "dump_and_clear",
+          "cycle": 2,
+          "step": 713,
+          "elapsed_s": 71.3,
+          "stage_steps": 44,
+          "note": "bkt=(1.83,-6.74),hdg=-61.8deg,clr=0.46m"
+        },
+        {
+          "from": "dump_and_clear",
+          "to": "return_to_apron",
+          "cycle": 3,
+          "step": 823,
+          "elapsed_s": 82.3,
+          "stage_steps": 110,
+          "note": "cycle_2_deliv=656.8kg_return_for_cycle_3"
+        },
+        {
+          "from": "return_to_apron",
+          "to": "execute_scoop",
+          "cycle": 3,
+          "step": 1098,
+          "elapsed_s": 109.8,
+          "stage_steps": 275,
+          "note": "apron_ready=(-2.99,0.05,yaw=-0.6deg)"
+        },
+        {
+          "from": "execute_scoop",
+          "to": "reverse_to_v_apex",
+          "cycle": 3,
+          "step": 1172,
+          "elapsed_s": 117.2,
+          "stage_steps": 74,
+          "note": "scoop_done_mass=174.1kg"
+        },
+        {
+          "from": "reverse_to_v_apex",
+          "to": "haul_to_hopper",
+          "cycle": 3,
+          "step": 1215,
+          "elapsed_s": 121.5,
+          "stage_steps": 43,
+          "note": "apex=(-4.05,1.97),ryaw=-41.9deg,hop_brg=-58.8deg"
+        },
+        {
+          "from": "haul_to_hopper",
+          "to": "dump_and_clear",
+          "cycle": 3,
+          "step": 1257,
+          "elapsed_s": 125.7,
+          "stage_steps": 42,
+          "note": "bkt=(1.85,-6.69),hdg=-64.3deg,clr=0.57m"
+        },
+        {
+          "from": "dump_and_clear",
+          "to": "complete",
+          "cycle": 3,
+          "step": 1345,
+          "elapsed_s": 134.5,
+          "stage_steps": 88,
+          "note": "completed_3_cycles_total=1288.2kg"
+        }
+      ],
+      "wall_seconds": 108.25,
+      "video_path": null
+    },
+    {
+      "mode": "flat_spread",
+      "particles": 1600,
+      "target_cycles": 3,
+      "smooth_hydraulics": true,
+      "stage": "complete",
+      "failure_reason": null,
+      "safety_flags": {
+        "loader_flipped": false,
+        "loader_oob": false,
+        "hopper_collision": false,
+        "non_finite": false
+      },
+      "evaluation": {
+        "schema": "wheel_loader_wide_yard_v7_multiscoop_eval_v1",
+        "contract_sha256": "8f38a8d31c0b78ecfc2bc3d1547b915376e67c257def4c596413ba2b6df76964",
+        "passed": true,
+        "elapsed_s": 134.7,
+        "completed_cycles": 3,
+        "target_cycles": 3,
+        "total_delivered_mass_kg": 1163.1,
+        "total_delivered_rocks": 774,
+        "total_pile_mass_kg": 2416.0,
+        "clearing_ratio": 0.4814,
+        "min_bay_wall_clearance_m": 0.059,
+        "all_cycles_wall_safe": true,
+        "total_high_flung_rock_steps": 644,
+        "cycle_verdicts": [
+          {
+            "cycle": 1,
+            "passed": true,
+            "scooped_mass_kg": 402.9,
+            "new_delivered_mass_kg": 340.6,
+            "new_delivered_rocks": 227,
+            "residual_mass_kg": 4.1,
+            "lost_earlier_mass_kg": 0.0,
+            "cut_lip_y_m": 0.289,
+            "peak_abs_steer_deg": 6.1,
+            "min_bay_wall_clearance_m": 0.13,
+            "wall_safe": true,
+            "reasons": []
+          },
+          {
+            "cycle": 2,
+            "passed": true,
+            "scooped_mass_kg": 550.6,
+            "new_delivered_mass_kg": 475.6,
+            "new_delivered_rocks": 317,
+            "residual_mass_kg": 2.0,
+            "lost_earlier_mass_kg": 0.0,
+            "cut_lip_y_m": 0.536,
+            "peak_abs_steer_deg": 8.5,
+            "min_bay_wall_clearance_m": 0.059,
+            "wall_safe": true,
+            "reasons": []
+          },
+          {
+            "cycle": 3,
+            "passed": true,
+            "scooped_mass_kg": 367.8,
+            "new_delivered_mass_kg": 346.9,
+            "new_delivered_rocks": 230,
+            "residual_mass_kg": 0.0,
+            "lost_earlier_mass_kg": 0.0,
+            "cut_lip_y_m": -0.967,
+            "peak_abs_steer_deg": 13.5,
+            "min_bay_wall_clearance_m": 0.063,
+            "wall_safe": true,
+            "reasons": []
+          }
+        ],
+        "reasons": []
+      },
+      "cycle_records": [
+        {
+          "cycle": 1,
+          "scooped_mass_kg": 402.85,
+          "max_scoop_mass_kg": 493.05,
+          "new_delivered_rocks": 227,
+          "new_delivered_mass_kg": 340.65,
+          "cumulative_hopper_mass_kg": 340.65,
+          "residual_mass_kg": 4.1,
+          "lost_earlier_rocks": 0,
+          "lost_earlier_mass_kg": 0.0,
+          "cut_lip_y_m": 0.289,
+          "peak_abs_steer_deg": 6.11,
+          "min_bay_wall_clearance_m": 0.13,
+          "wall_safe": true,
+          "scoop_steps": 79,
+          "cycle_steps": 267,
+          "cycle_seconds": 26.7,
+          "rock_flight": {
+            "steps": 79,
+            "airborne_rock_steps": 186,
+            "high_flung_rock_steps": 111,
+            "unique_high_flung_rocks": 26,
+            "peak_simultaneous_airborne": 26,
+            "peak_simultaneous_high_flung": 15,
+            "max_free_rock_speed_m_s": 6.89,
+            "max_free_rock_vz_m_s": 2.251,
+            "max_free_rock_z_m": 3.053,
+            "peak_p995_free_rock_speed_m_s": 2.364
+          }
+        },
+        {
+          "cycle": 2,
+          "scooped_mass_kg": 550.65,
+          "max_scoop_mass_kg": 652.85,
+          "new_delivered_rocks": 317,
+          "new_delivered_mass_kg": 475.55,
+          "cumulative_hopper_mass_kg": 816.2,
+          "residual_mass_kg": 2.05,
+          "lost_earlier_rocks": 0,
+          "lost_earlier_mass_kg": 0.0,
+          "cut_lip_y_m": 0.536,
+          "peak_abs_steer_deg": 8.51,
+          "min_bay_wall_clearance_m": 0.059,
+          "wall_safe": true,
+          "scoop_steps": 80,
+          "cycle_steps": 268,
+          "cycle_seconds": 26.8,
+          "rock_flight": {
+            "steps": 79,
+            "airborne_rock_steps": 492,
+            "high_flung_rock_steps": 256,
+            "unique_high_flung_rocks": 79,
+            "peak_simultaneous_airborne": 66,
+            "peak_simultaneous_high_flung": 38,
+            "max_free_rock_speed_m_s": 6.261,
+            "max_free_rock_vz_m_s": 5.431,
+            "max_free_rock_z_m": 3.6,
+            "peak_p995_free_rock_speed_m_s": 4.329
+          }
+        },
+        {
+          "cycle": 3,
+          "scooped_mass_kg": 367.75,
+          "max_scoop_mass_kg": 448.8,
+          "new_delivered_rocks": 230,
+          "new_delivered_mass_kg": 346.9,
+          "cumulative_hopper_mass_kg": 1163.1,
+          "residual_mass_kg": 0.0,
+          "lost_earlier_rocks": 0,
+          "lost_earlier_mass_kg": 0.0,
+          "cut_lip_y_m": -0.967,
+          "peak_abs_steer_deg": 13.54,
+          "min_bay_wall_clearance_m": 0.063,
+          "wall_safe": true,
+          "scoop_steps": 79,
+          "cycle_steps": 257,
+          "cycle_seconds": 25.7,
+          "rock_flight": {
+            "steps": 78,
+            "airborne_rock_steps": 435,
+            "high_flung_rock_steps": 277,
+            "unique_high_flung_rocks": 63,
+            "peak_simultaneous_airborne": 48,
+            "peak_simultaneous_high_flung": 31,
+            "max_free_rock_speed_m_s": 6.427,
+            "max_free_rock_vz_m_s": 3.586,
+            "max_free_rock_z_m": 3.419,
+            "peak_p995_free_rock_speed_m_s": 3.949
+          }
+        }
+      ],
+      "stage_history": [
+        {
+          "from": "execute_scoop",
+          "to": "reverse_to_v_apex",
+          "cycle": 1,
+          "step": 78,
+          "elapsed_s": 7.8,
+          "stage_steps": 78,
+          "note": "scoop_done_mass=402.8kg"
+        },
+        {
+          "from": "reverse_to_v_apex",
+          "to": "haul_to_hopper",
+          "cycle": 1,
+          "step": 123,
+          "elapsed_s": 12.3,
+          "stage_steps": 45,
+          "note": "apex=(-4.46,2.07),ryaw=-41.6deg,hop_brg=-57.3deg"
+        },
+        {
+          "from": "haul_to_hopper",
+          "to": "dump_and_clear",
+          "cycle": 1,
+          "step": 167,
+          "elapsed_s": 16.7,
+          "stage_steps": 44,
+          "note": "bkt=(1.80,-6.72),hdg=-62.7deg,clr=0.50m"
+        },
+        {
+          "from": "dump_and_clear",
+          "to": "return_to_apron",
+          "cycle": 2,
+          "step": 267,
+          "elapsed_s": 26.7,
+          "stage_steps": 100,
+          "note": "cycle_1_deliv=340.6kg_return_for_cycle_2"
+        },
+        {
+          "from": "return_to_apron",
+          "to": "execute_scoop",
+          "cycle": 2,
+          "step": 545,
+          "elapsed_s": 54.5,
+          "stage_steps": 278,
+          "note": "apron_ready=(-2.97,0.02,yaw=-0.8deg)"
+        },
+        {
+          "from": "execute_scoop",
+          "to": "reverse_to_v_apex",
+          "cycle": 2,
+          "step": 624,
+          "elapsed_s": 62.4,
+          "stage_steps": 79,
+          "note": "scoop_done_mass=550.6kg"
+        },
+        {
+          "from": "reverse_to_v_apex",
+          "to": "haul_to_hopper",
+          "cycle": 2,
+          "step": 669,
+          "elapsed_s": 66.9,
+          "stage_steps": 45,
+          "note": "apex=(-4.64,1.82),ryaw=-39.3deg,hop_brg=-55.8deg"
+        },
+        {
+          "from": "haul_to_hopper",
+          "to": "dump_and_clear",
+          "cycle": 2,
+          "step": 712,
+          "elapsed_s": 71.2,
+          "stage_steps": 43,
+          "note": "bkt=(1.82,-6.71),hdg=-61.3deg,clr=0.47m"
+        },
+        {
+          "from": "dump_and_clear",
+          "to": "return_to_apron",
+          "cycle": 3,
+          "step": 813,
+          "elapsed_s": 81.3,
+          "stage_steps": 101,
+          "note": "cycle_2_deliv=475.5kg_return_for_cycle_3"
+        },
+        {
+          "from": "return_to_apron",
+          "to": "execute_scoop",
+          "cycle": 3,
+          "step": 1090,
+          "elapsed_s": 109.0,
+          "stage_steps": 277,
+          "note": "apron_ready=(-2.98,0.01,yaw=-0.4deg)"
+        },
+        {
+          "from": "execute_scoop",
+          "to": "reverse_to_v_apex",
+          "cycle": 3,
+          "step": 1168,
+          "elapsed_s": 116.8,
+          "stage_steps": 78,
+          "note": "scoop_done_mass=367.8kg"
+        },
+        {
+          "from": "reverse_to_v_apex",
+          "to": "haul_to_hopper",
+          "cycle": 3,
+          "step": 1209,
+          "elapsed_s": 120.9,
+          "stage_steps": 41,
+          "note": "apex=(-3.65,1.98),ryaw=-44.5deg,hop_brg=-60.6deg"
+        },
+        {
+          "from": "haul_to_hopper",
+          "to": "dump_and_clear",
+          "cycle": 3,
+          "step": 1249,
+          "elapsed_s": 124.9,
+          "stage_steps": 40,
+          "note": "bkt=(1.87,-6.68),hdg=-65.8deg,clr=0.65m"
+        },
+        {
+          "from": "dump_and_clear",
+          "to": "complete",
+          "cycle": 3,
+          "step": 1347,
+          "elapsed_s": 134.7,
+          "stage_steps": 98,
+          "note": "completed_3_cycles_total=1163.1kg"
+        }
+      ],
+      "wall_seconds": 105.71,
+      "video_path": null
+    },
+    {
+      "mode": "twin_peak_residual",
+      "particles": 1600,
+      "target_cycles": 3,
+      "smooth_hydraulics": true,
+      "stage": "complete",
+      "failure_reason": null,
+      "safety_flags": {
+        "loader_flipped": false,
+        "loader_oob": false,
+        "hopper_collision": false,
+        "non_finite": false
+      },
+      "evaluation": {
+        "schema": "wheel_loader_wide_yard_v7_multiscoop_eval_v1",
+        "contract_sha256": "8f38a8d31c0b78ecfc2bc3d1547b915376e67c257def4c596413ba2b6df76964",
+        "passed": false,
+        "elapsed_s": 140.1,
+        "completed_cycles": 3,
+        "target_cycles": 3,
+        "total_delivered_mass_kg": 730.7,
+        "total_delivered_rocks": 494,
+        "total_pile_mass_kg": 2416.0,
+        "clearing_ratio": 0.3024,
+        "min_bay_wall_clearance_m": 0.061,
+        "all_cycles_wall_safe": true,
+        "total_high_flung_rock_steps": 386,
+        "cycle_verdicts": [
+          {
+            "cycle": 1,
+            "passed": false,
+            "scooped_mass_kg": 141.6,
+            "new_delivered_mass_kg": 130.3,
+            "new_delivered_rocks": 88,
+            "residual_mass_kg": 8.8,
+            "lost_earlier_mass_kg": 0.0,
+            "cut_lip_y_m": -0.899,
+            "peak_abs_steer_deg": 12.3,
+            "min_bay_wall_clearance_m": 0.063,
+            "wall_safe": true,
+            "reasons": [
+              "delivered_below_min:130.3<200.0"
+            ]
+          },
+          {
+            "cycle": 2,
+            "passed": true,
+            "scooped_mass_kg": 430.4,
+            "new_delivered_mass_kg": 374.6,
+            "new_delivered_rocks": 252,
+            "residual_mass_kg": 0.0,
+            "lost_earlier_mass_kg": 0.0,
+            "cut_lip_y_m": 1.715,
+            "peak_abs_steer_deg": 22.5,
+            "min_bay_wall_clearance_m": 0.061,
+            "wall_safe": true,
+            "reasons": []
+          },
+          {
+            "cycle": 3,
+            "passed": true,
+            "scooped_mass_kg": 230.9,
+            "new_delivered_mass_kg": 225.8,
+            "new_delivered_rocks": 154,
+            "residual_mass_kg": 7.2,
+            "lost_earlier_mass_kg": 0.0,
+            "cut_lip_y_m": 2.131,
+            "peak_abs_steer_deg": 21.4,
+            "min_bay_wall_clearance_m": 0.064,
+            "wall_safe": true,
+            "reasons": []
+          }
+        ],
+        "reasons": [
+          "cycle_1:delivered_below_min:130.3<200.0",
+          "total_delivered_below_min:730.7<800.0"
+        ]
+      },
+      "cycle_records": [
+        {
+          "cycle": 1,
+          "scooped_mass_kg": 141.55,
+          "max_scoop_mass_kg": 219.7,
+          "new_delivered_rocks": 88,
+          "new_delivered_mass_kg": 130.3,
+          "cumulative_hopper_mass_kg": 130.3,
+          "residual_mass_kg": 8.85,
+          "lost_earlier_rocks": 0,
+          "lost_earlier_mass_kg": 0.0,
+          "cut_lip_y_m": -0.899,
+          "peak_abs_steer_deg": 12.3,
+          "min_bay_wall_clearance_m": 0.063,
+          "wall_safe": true,
+          "scoop_steps": 78,
+          "cycle_steps": 246,
+          "cycle_seconds": 24.6,
+          "rock_flight": {
+            "steps": 78,
+            "airborne_rock_steps": 124,
+            "high_flung_rock_steps": 65,
+            "unique_high_flung_rocks": 28,
+            "peak_simultaneous_airborne": 16,
+            "peak_simultaneous_high_flung": 12,
+            "max_free_rock_speed_m_s": 6.346,
+            "max_free_rock_vz_m_s": 6.224,
+            "max_free_rock_z_m": 2.987,
+            "peak_p995_free_rock_speed_m_s": 2.461
+          }
+        },
+        {
+          "cycle": 2,
+          "scooped_mass_kg": 430.45,
+          "max_scoop_mass_kg": 595.6,
+          "new_delivered_rocks": 252,
+          "new_delivered_mass_kg": 374.6,
+          "cumulative_hopper_mass_kg": 503.75,
+          "residual_mass_kg": 0.0,
+          "lost_earlier_rocks": 0,
+          "lost_earlier_mass_kg": 0.0,
+          "cut_lip_y_m": 1.715,
+          "peak_abs_steer_deg": 22.53,
+          "min_bay_wall_clearance_m": 0.061,
+          "wall_safe": true,
+          "scoop_steps": 81,
+          "cycle_steps": 275,
+          "cycle_seconds": 27.5,
+          "rock_flight": {
+            "steps": 80,
+            "airborne_rock_steps": 334,
+            "high_flung_rock_steps": 168,
+            "unique_high_flung_rocks": 58,
+            "peak_simultaneous_airborne": 50,
+            "peak_simultaneous_high_flung": 27,
+            "max_free_rock_speed_m_s": 12.927,
+            "max_free_rock_vz_m_s": 12.709,
+            "max_free_rock_z_m": 3.07,
+            "peak_p995_free_rock_speed_m_s": 4.363
+          }
+        },
+        {
+          "cycle": 3,
+          "scooped_mass_kg": 230.9,
+          "max_scoop_mass_kg": 346.35,
+          "new_delivered_rocks": 154,
+          "new_delivered_mass_kg": 225.8,
+          "cumulative_hopper_mass_kg": 729.55,
+          "residual_mass_kg": 7.2,
+          "lost_earlier_rocks": 0,
+          "lost_earlier_mass_kg": 0.0,
+          "cut_lip_y_m": 2.131,
+          "peak_abs_steer_deg": 21.43,
+          "min_bay_wall_clearance_m": 0.064,
+          "wall_safe": true,
+          "scoop_steps": 80,
+          "cycle_steps": 319,
+          "cycle_seconds": 31.9,
+          "rock_flight": {
+            "steps": 79,
+            "airborne_rock_steps": 258,
+            "high_flung_rock_steps": 153,
+            "unique_high_flung_rocks": 66,
+            "peak_simultaneous_airborne": 28,
+            "peak_simultaneous_high_flung": 19,
+            "max_free_rock_speed_m_s": 14.037,
+            "max_free_rock_vz_m_s": 11.618,
+            "max_free_rock_z_m": 3.539,
+            "peak_p995_free_rock_speed_m_s": 3.164
+          }
+        }
+      ],
+      "stage_history": [
+        {
+          "from": "execute_scoop",
+          "to": "reverse_to_v_apex",
+          "cycle": 1,
+          "step": 77,
+          "elapsed_s": 7.7,
+          "stage_steps": 77,
+          "note": "scoop_done_mass=141.6kg"
+        },
+        {
+          "from": "reverse_to_v_apex",
+          "to": "haul_to_hopper",
+          "cycle": 1,
+          "step": 119,
+          "elapsed_s": 11.9,
+          "stage_steps": 42,
+          "note": "apex=(-3.47,2.00),ryaw=-45.1deg,hop_brg=-61.6deg"
+        },
+        {
+          "from": "haul_to_hopper",
+          "to": "dump_and_clear",
+          "cycle": 1,
+          "step": 159,
+          "elapsed_s": 15.9,
+          "stage_steps": 40,
+          "note": "bkt=(1.91,-6.72),hdg=-66.8deg,clr=0.63m"
+        },
+        {
+          "from": "dump_and_clear",
+          "to": "return_to_apron",
+          "cycle": 2,
+          "step": 246,
+          "elapsed_s": 24.6,
+          "stage_steps": 87,
+          "note": "cycle_1_deliv=130.3kg_return_for_cycle_2"
+        },
+        {
+          "from": "return_to_apron",
+          "to": "execute_scoop",
+          "cycle": 2,
+          "step": 539,
+          "elapsed_s": 53.9,
+          "stage_steps": 293,
+          "note": "apron_ready=(-2.98,0.02,yaw=-1.6deg)"
+        },
+        {
+          "from": "execute_scoop",
+          "to": "reverse_to_v_apex",
+          "cycle": 2,
+          "step": 619,
+          "elapsed_s": 61.9,
+          "stage_steps": 80,
+          "note": "scoop_done_mass=430.4kg"
+        },
+        {
+          "from": "reverse_to_v_apex",
+          "to": "haul_to_hopper",
+          "cycle": 2,
+          "step": 668,
+          "elapsed_s": 66.8,
+          "stage_steps": 49,
+          "note": "apex=(-5.30,1.69),ryaw=-36.3deg,hop_brg=-52.6deg"
+        },
+        {
+          "from": "haul_to_hopper",
+          "to": "dump_and_clear",
+          "cycle": 2,
+          "step": 713,
+          "elapsed_s": 71.3,
+          "stage_steps": 45,
+          "note": "bkt=(1.74,-6.70),hdg=-58.4deg,clr=0.36m"
+        },
+        {
+          "from": "dump_and_clear",
+          "to": "return_to_apron",
+          "cycle": 3,
+          "step": 814,
+          "elapsed_s": 81.4,
+          "stage_steps": 101,
+          "note": "cycle_2_deliv=374.6kg_return_for_cycle_3"
+        },
+        {
+          "from": "return_to_apron",
+          "to": "execute_scoop",
+          "cycle": 3,
+          "step": 1082,
+          "elapsed_s": 108.2,
+          "stage_steps": 268,
+          "note": "apron_ready=(-2.98,0.11,yaw=0.5deg)"
+        },
+        {
+          "from": "execute_scoop",
+          "to": "reverse_to_v_apex",
+          "cycle": 3,
+          "step": 1161,
+          "elapsed_s": 116.1,
+          "stage_steps": 79,
+          "note": "scoop_done_mass=230.9kg"
+        },
+        {
+          "from": "reverse_to_v_apex",
+          "to": "haul_to_hopper",
+          "cycle": 3,
+          "step": 1211,
+          "elapsed_s": 121.1,
+          "stage_steps": 50,
+          "note": "apex=(-5.48,1.73),ryaw=-35.3deg,hop_brg=-52.0deg"
+        },
+        {
+          "from": "haul_to_hopper",
+          "to": "dump_and_clear",
+          "cycle": 3,
+          "step": 1314,
+          "elapsed_s": 131.4,
+          "stage_steps": 103,
+          "note": "bkt=(0.92,-6.70),hdg=-61.0deg,clr=0.87m"
+        },
+        {
+          "from": "dump_and_clear",
+          "to": "complete",
+          "cycle": 3,
+          "step": 1401,
+          "elapsed_s": 140.1,
+          "stage_steps": 87,
+          "note": "completed_3_cycles_total=729.5kg"
+        }
+      ],
+      "wall_seconds": 108.41,
+      "video_path": null
+    }
+  ]
+}

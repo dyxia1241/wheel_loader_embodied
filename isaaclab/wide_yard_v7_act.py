@@ -97,6 +97,19 @@ V7_VISION_AUG_CONFIG: dict[str, Any] = {
     "shadow_grad_max_slope": 0.20,
 }
 
+# W4 log-exposure-symmetric wide photometric envelope (still 100% pixel-geometry-preserving,
+# ZERO horizontal flip/shift!) covering BOTH dusk dim backlighting (0.48x luma) AND midday
+# harsh specular glare (1.25x+ luma with bright highlights).
+V7_VISION_AUG_WIDE_CONFIG: dict[str, Any] = {
+    "photometric_prob": 0.85,
+    "brightness_range": (0.42, 1.65),
+    "contrast_range": (0.68, 1.38),
+    "gamma_range": (0.58, 1.38),
+    "channel_tint_range": (0.84, 1.16),
+    "shadow_grad_prob": 0.55,
+    "shadow_grad_max_slope": 0.30,
+}
+
 # Mild entry-local odometry slip/drift augmentation on state channels [11:17].
 V7_ODOM_AUG_CONFIG: dict[str, Any] = {
     "prob": 0.65,
@@ -556,6 +569,7 @@ __all__ = [
     "V7_STATE_NORM_CLIP",
     "V7_STATE_STD_FLOOR",
     "V7_VISION_AUG_CONFIG",
+    "V7_VISION_AUG_WIDE_CONFIG",
     "WideYardV7Dataset",
     "actor_inputs",
     "apply_v7_train_odom_augmentation",

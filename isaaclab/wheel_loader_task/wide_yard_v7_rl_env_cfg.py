@@ -53,6 +53,13 @@ class WideYardV7RLEnvCfg(DirectRLEnvCfg):
     enable_y_flip_augmentation: bool = True
     pile_reset_xy_jitter: tuple[float, float] = (0.18, 0.22)
 
+    # Optional V7 W4 multi-scoop & robustness training toggles (all False by default so W2 is unchanged!).
+    enable_smooth_hydraulics: bool = False
+    enable_residual_depletion_dr: bool = False
+    enable_physics_dr: bool = False
+    residual_depletion_prob: float = 0.50
+    residual_min_success_mass_kg: float = 250.0
+
     # Loader joint / body names.
     wheel_joint_pattern: str = ".*_wheel_joint"
     steering_joint_name: str = "articulation_joint"
@@ -125,6 +132,10 @@ def make_wide_yard_v7_rl_env_cfg(
     fixed_pile_mode: PileMode | None = None,
     eval_deterministic_reset: bool = False,
     enable_y_flip_augmentation: bool = True,
+    enable_smooth_hydraulics: bool = False,
+    enable_residual_depletion_dr: bool = False,
+    enable_physics_dr: bool = False,
+    wall_penalty_scale: float = 1.0,
 ) -> WideYardV7RLEnvCfg:
     """Factory that builds a consistent WideYardV7RLEnvCfg for training or evaluation."""
     cfg = WideYardV7RLEnvCfg()
@@ -133,6 +144,14 @@ def make_wide_yard_v7_rl_env_cfg(
     cfg.fixed_pile_mode = fixed_pile_mode
     cfg.eval_deterministic_reset = bool(eval_deterministic_reset)
     cfg.enable_y_flip_augmentation = bool(enable_y_flip_augmentation)
+    cfg.enable_smooth_hydraulics = bool(enable_smooth_hydraulics)
+    cfg.enable_residual_depletion_dr = bool(enable_residual_depletion_dr)
+    cfg.enable_physics_dr = bool(enable_physics_dr)
+    if float(wall_penalty_scale) != 1.0:
+        cfg.rew_wall_proximity_penalty = float(cfg.rew_wall_proximity_penalty) * float(wall_penalty_scale)
+        cfg.wall_warn_clearance_m = 0.20
+    if cfg.enable_smooth_hydraulics:
+        cfg.pile_reset_xy_jitter = (0.30, 0.35)
     high_budget = (int(num_envs) * int(particle_count)) >= 12000
     cfg.sim = make_v7_sim_cfg(
         dt=1.0 / 120.0,

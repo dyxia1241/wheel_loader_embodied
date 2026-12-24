@@ -473,3 +473,84 @@ cd ~/manip_research/wheel_loader_ros2_gazebo/isaaclab
   --steps 6000 --batch-size 24 --aug-vision --aug-odom \
   --output-dir logs/v7_w3_train_repro/single_step_bc
 ```
+
+---
+
+## 9. 复现 V7 W4 连续 3 铲短 V 形转运闭环、平滑液压与五维抗扰/消融
+
+### A. 恢复 W4 预训练权重与 103 集多铲平滑示教包（免重训直接复现）
+
+```bash
+cd ~/manip_research/wheel_loader_ros2_gazebo
+../env_act/bin/hf download dyxia1241/wheel-loader-embodied-stage2d \
+  wheel_loader_v7_w4_multiscoop_robust_bundle.tar.gz \
+  wheel_loader_v7_w4_multiscoop_robust_bundle.tar.gz.sha256 \
+  --local-dir .
+sha256sum -c wheel_loader_v7_w4_multiscoop_robust_bundle.tar.gz.sha256
+tar -xzf wheel_loader_v7_w4_multiscoop_robust_bundle.tar.gz
+
+# 1) 全部 V7 W1-W4 离线单测（纯 CPU，目标：5+5+4+6+4 = 24/24 全部通过）
+cd isaaclab
+../../IsaacLab/env_isaaclab/bin/python tests/test_wide_yard_v7_offline.py
+../../IsaacLab/env_isaaclab/bin/python tests/test_wide_yard_v7_rl_offline.py
+../../env_act/bin/python tests/test_wide_yard_v7_act_offline.py
+../../IsaacLab/env_isaaclab/bin/python tests/test_wide_yard_v7_multiscoop_offline.py
+../../IsaacLab/env_isaaclab/bin/python tests/test_wide_yard_v7_stress_offline.py
+
+# 2) 免重训复现 W4 6 工况 × 3 铲连续短 V 形转运闭环（目标：18/18 完赛，均 1,168.5 kg，100% 零擦墙）
+SOCK=/tmp/repro_v7_w4_ms.sock
+rm -f "$SOCK"
+../../env_act/bin/python scripts/serve_wide_yard_v7_act.py \
+  --training-report logs/v7_w4_train/v7_w4_multiscoop_act/training_report.json \
+  --socket "$SOCK" --report /tmp/repro_v7_w4_ms_server.json --threads 4 &
+SPID=$!
+sleep 3
+../../IsaacLab/env_isaaclab/bin/python scripts/eval_wide_yard_v7_multiscoop.py \
+  --socket "$SOCK" --particles 1600 --cycles 3 --smooth-hydraulics \
+  --output-json /tmp/repro_v7_w4_ms_1600.json
+wait "$SPID"
+
+# 3) 免重训复现 W4 2,000 颗（3.08 t）零样本 3 铲清运（目标：3/3 = 100%，均 1,548.6 kg / 51.3%）
+SOCK=/tmp/repro_v7_w4_ms2k.sock
+rm -f "$SOCK"
+../../env_act/bin/python scripts/serve_wide_yard_v7_act.py \
+  --training-report logs/v7_w4_train/v7_w4_multiscoop_act/training_report.json \
+  --socket "$SOCK" --report /tmp/repro_v7_w4_ms2k_server.json --threads 4 &
+SPID=$!
+sleep 3
+../../IsaacLab/env_isaaclab/bin/python scripts/eval_wide_yard_v7_multiscoop.py \
+  --socket "$SOCK" --particles 2000 --cycles 3 --smooth-hydraulics \
+  --modes center_mound tall_steep twin_peak_residual \
+  --output-json /tmp/repro_v7_w4_ms_2000.json
+wait "$SPID"
+
+# 4) 免重训复现 13 组 V7 五维抗扰与液压平滑压测套件（串行调度，支持 --resume）
+../../IsaacLab/env_isaaclab/bin/python scripts/run_wide_yard_v7_stress_suite.py \
+  --training-report logs/v7_w4_train/v7_w4_multiscoop_act/training_report.json \
+  --output-dir /tmp/repro_v7_w4_stress \
+  --summary-output /tmp/repro_v7_w4_stress_summary.json \
+  --episodes-per-mode 2 --threads 4 --resume
+```
+
+### B. 从零重采 6 种子多铲平滑示范并重训 W4 纯视觉 ACT
+
+```bash
+cd ~/manip_research/wheel_loader_ros2_gazebo/isaaclab
+
+# 1) 在 6 组隔离种子（2011..2016）采集多铲平滑物理 DR 示教（约 65 分钟）
+../../IsaacLab/env_isaaclab/bin/python scripts/collect_wide_yard_v7_multiscoop_demos.py \
+  --teacher-mode heightmap_expert \
+  --output-dir logs/v7_w4_demos_multiscoop_repro \
+  --particles 1600 --cycles 3 \
+  --pile-bank-seeds 2011 2012 2013 2014 2015 2016 \
+  --physics-dr --pile-xy-jitter \
+  --min-cycle1-mass-kg 230 --min-residual-mass-kg 180 --min-wall-clearance-m -0.01
+
+# 2) 在 env_act 中以宽光度 + 里程增强训练 W4 纯视觉多铲 ACT（约 5.5 分钟）
+../../env_act/bin/python scripts/train_wide_yard_v7_act.py \
+  --dataset-dir logs/v7_w4_demos_multiscoop_repro \
+  --mode rgb_and_robot_state --arm-label v7_w4_multiscoop_act \
+  --chunk-size 15 --n-action-steps 5 --use-vae \
+  --steps 7000 --batch-size 24 --aug-vision-wide --aug-odom \
+  --output-dir logs/v7_w4_train_repro/v7_w4_multiscoop_act
+```

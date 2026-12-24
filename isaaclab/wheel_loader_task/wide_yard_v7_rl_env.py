@@ -25,9 +25,11 @@ from .wide_yard_v7_layout import (
     BAY_BACK_X_M,
     BAY_FRONT_X_M,
     BAY_INNER_HALF_WIDTH_M,
+    HOPPER_CENTER_XY,
     PileMode,
     generate_pile_positions,
 )
+from .wide_yard_v7_smooth_control import V7_SMOOTH_HYDRAULIC_CFG
 from .wide_yard_v7_obs import (
     V7_PRIVILEGED_OBS_DIM,
     build_v7_privileged_obs,
@@ -112,6 +114,13 @@ class WideYardV7ScoopRLEnv(DirectRLEnv):
             )
 
         self._particle_masses = particle_masses_tensor(self.num_rocks, self.device)
+        self._env_mass_scale = torch.ones(self.num_envs, dtype=torch.float32, device=self.device)
+        self._env_min_success_mass_kg = torch.full(
+            (self.num_envs,), float(self.cfg.min_success_mass_kg), dtype=torch.float32, device=self.device
+        )
+        self._prev_phys_cmd = torch.zeros((self.num_envs, 4), dtype=torch.float32, device=self.device)
+        self._prev_phys_cmd[:, 2] = -0.10
+        self._prev_phys_cmd[:, 3] = 0.45
         self._cell_centers_xy = heightmap_cell_centers_torch(self.device)
         self._mode_name_to_id = {name: i for i, name in enumerate(ALL_PILE_MODES)}
         self._hold_steps_required = max(1, round(self.cfg.success_hold_s / self.step_dt))
@@ -168,7 +177,65 @@ class WideYardV7ScoopRLEnv(DirectRLEnv):
         self._pile_bank_poses: torch.Tensor
         self._pile_bank_mode_ids: torch.Tensor
         self._build_settled_pile_bank()
+        if self.cfg.enable_physics_dr:
+            self._apply_stratified_physics_dr()
         self._compute_task_state()
+
+    def _apply_stratified_physics_dr(self) -> None:
+        """Stratify parallel envs across light/slippery, nominal, and heavy/rough rock physics."""
+        import numpy as np
+        import warp as wp
+
+        regimes = (
+            (0.75, 0.50, 0.40),  # light & slippery
+            (1.00, 0.82, 0.68),  # nominal quarry granite
+            (1.30, 0.98, 0.84),  # heavy & rough
+        )
+        scales = [regimes[i % len(regimes)][0] for i in range(self.num_envs)]
+        s_frics = [regimes[i % len(regimes)][1] for i in range(self.num_envs)]
+        d_frics = [regimes[i % len(regimes)][2] for i in range(self.num_envs)]
+        self._env_mass_scale[:] = torch.tensor(scales, dtype=torch.float32, device=self.device)
+
+        # Scale PhysX masses (E, N) cleanly.
+        cur_m = _t(self.gravel.data.body_mass).clone()
+        new_m = cur_m * self._env_mass_scale.view(self.num_envs, 1)
+        self.gravel.set_masses_index(masses=new_m)
+
+        # Scale PhysX inertias & material friction via root_view (shape: (E * N, ...)).
+        rv = getattr(self.gravel, "root_view", None)
+        if rv is not None and hasattr(rv, "get_inertias") and hasattr(rv, "set_inertias"):
+            raw_i = rv.get_inertias()
+            i_np = np.asarray(raw_i.numpy() if hasattr(raw_i, "numpy") else raw_i, dtype=np.float32).copy()
+            # RigidObjectCollection view order is (num_bodies, num_envs) flattened -> body_idx * E + env_idx
+            # Check exact view mapping using env_body_ids_to_view_ids if available.
+            if hasattr(self.gravel, "_env_body_ids_to_view_ids"):
+                all_e = torch.arange(self.num_envs, dtype=torch.long, device=self.device)
+                all_b = torch.arange(self.num_rocks, dtype=torch.long, device=self.device)
+                for e_i, sc in enumerate(scales):
+                    vids = self.gravel._env_body_ids_to_view_ids(all_e[e_i : e_i + 1], all_b, device="cpu")
+                    v_np = np.asarray(vids.numpy() if hasattr(vids, "numpy") else vids, dtype=np.int64).reshape(-1)
+                    i_np[v_np] *= float(sc)
+                idx_wp = wp.array(np.arange(i_np.shape[0], dtype=np.int32), device="cpu")
+                rv.set_inertias(wp.array(np.ascontiguousarray(i_np), device="cpu"), indices=idx_wp)
+
+        if rv is not None and hasattr(rv, "get_material_properties") and hasattr(rv, "set_material_properties"):
+            raw_mat = rv.get_material_properties()
+            mat_np = np.asarray(raw_mat.numpy() if hasattr(raw_mat, "numpy") else raw_mat, dtype=np.float32).copy()
+            if hasattr(self.gravel, "_env_body_ids_to_view_ids"):
+                all_e = torch.arange(self.num_envs, dtype=torch.long, device=self.device)
+                all_b = torch.arange(self.num_rocks, dtype=torch.long, device=self.device)
+                for e_i in range(self.num_envs):
+                    vids = self.gravel._env_body_ids_to_view_ids(all_e[e_i : e_i + 1], all_b, device="cpu")
+                    v_np = np.asarray(vids.numpy() if hasattr(vids, "numpy") else vids, dtype=np.int64).reshape(-1)
+                    mat_np[v_np, ..., 0] = float(s_frics[e_i])
+                    mat_np[v_np, ..., 1] = float(d_frics[e_i])
+                idx_wp = wp.array(np.arange(mat_np.shape[0], dtype=np.int32), device="cpu")
+                rv.set_material_properties(wp.array(np.ascontiguousarray(mat_np), device="cpu"), idx_wp)
+        print(
+            f"[V7 W4 RL] Enabled stratified physics DR across {self.num_envs} envs: "
+            f"light(0.75x,mu=0.50/0.40) / nominal(1.00x) / heavy(1.30x,mu=0.98/0.84)",
+            flush=True,
+        )
 
     def _build_settled_pile_bank(self) -> None:
         """Settle all configured pile modes in parallel on GPU once and cache poses."""
@@ -281,6 +348,51 @@ class WideYardV7ScoopRLEnv(DirectRLEnv):
         boom_cmd = bm_min + 0.5 * (self.actions[:, 2] + 1.0) * (bm_max - bm_min)
         bucket_cmd = bk_min + 0.5 * (self.actions[:, 3] + 1.0) * (bk_max - bk_min)
 
+        if self.cfg.enable_smooth_hydraulics:
+            hc = V7_SMOOTH_HYDRAULIC_CFG
+            boom_pos = _t(self.loader.data.joint_pos)[:, self.boom_joint_ids[0]]
+            if hc.enable_zbar_spill_guard:
+                min_bk = torch.clamp(boom_pos - float(hc.max_backward_world_pitch_rad), min=float(hc.min_scoop_bucket_rad))
+                bucket_cmd = torch.maximum(bucket_cmd, min_bk)
+
+            prev = self._prev_phys_cmd
+            wheel_cmd = torch.clamp(
+                prev[:, 0] + torch.clamp(wheel_cmd - prev[:, 0], -hc.max_wheel_delta_rad_s, hc.max_wheel_delta_rad_s),
+                w_min,
+                w_max,
+            )
+            steer_cmd = torch.clamp(
+                prev[:, 1] + torch.clamp(steer_cmd - prev[:, 1], -hc.max_steer_delta_rad, hc.max_steer_delta_rad),
+                s_min,
+                s_max,
+            )
+            boom_cmd = torch.clamp(
+                prev[:, 2] + torch.clamp(boom_cmd - prev[:, 2], -hc.max_boom_down_delta_rad, hc.max_boom_up_delta_rad),
+                bm_min,
+                bm_max,
+            )
+            bucket_cmd = torch.clamp(
+                prev[:, 3] + torch.clamp(bucket_cmd - prev[:, 3], -hc.max_bucket_curl_delta_rad, hc.max_bucket_open_delta_rad),
+                bk_min,
+                bk_max,
+            )
+            if hc.enable_zbar_spill_guard:
+                min_bk = torch.clamp(boom_pos - float(hc.max_backward_world_pitch_rad), min=float(hc.min_scoop_bucket_rad))
+                bucket_cmd = torch.where(
+                    bucket_cmd < min_bk,
+                    torch.minimum(min_bk, bucket_cmd + float(hc.max_bucket_open_delta_rad)),
+                    bucket_cmd,
+                )
+            self._prev_phys_cmd[:, 0] = wheel_cmd
+            self._prev_phys_cmd[:, 1] = steer_cmd
+            self._prev_phys_cmd[:, 2] = boom_cmd
+            self._prev_phys_cmd[:, 3] = bucket_cmd
+            # Store filtered normalized action so prev_actions matches smooth execution!
+            self.actions[:, 0] = torch.clamp(2.0 * (wheel_cmd - w_min) / (w_max - w_min) - 1.0, -1.0, 1.0)
+            self.actions[:, 1] = torch.clamp(2.0 * (steer_cmd - s_min) / (s_max - s_min) - 1.0, -1.0, 1.0)
+            self.actions[:, 2] = torch.clamp(2.0 * (boom_cmd - bm_min) / (bm_max - bm_min) - 1.0, -1.0, 1.0)
+            self.actions[:, 3] = torch.clamp(2.0 * (bucket_cmd - bk_min) / (bk_max - bk_min) - 1.0, -1.0, 1.0)
+
         self.position_targets[:, 0] = steer_cmd
         self.position_targets[:, 1] = boom_cmd
         self.position_targets[:, 2] = bucket_cmd
@@ -318,6 +430,8 @@ class WideYardV7ScoopRLEnv(DirectRLEnv):
         )
         self._contained_mask[:] = contained
         self._contained_count[:] = count
+        if self.cfg.enable_physics_dr:
+            mass_kg = mass_kg * self._env_mass_scale
         self._contained_mass_kg[:] = mass_kg
         self._lip_pos_local[:] = lip_pos
 
@@ -364,9 +478,9 @@ class WideYardV7ScoopRLEnv(DirectRLEnv):
         boom_pos = joint_pos[:, self.boom_joint_ids[0]]
         bucket_pos = joint_pos[:, self.bucket_joint_ids[0]]
 
-        # Pre-locked V7 W2 clean scoop-and-lift hold gate.
+        # Pre-locked V7 W2 clean scoop-and-lift hold gate (with residual-pile mass target when enabled).
         hold_ready = (
-            (self._contained_mass_kg >= self.cfg.min_success_mass_kg)
+            (self._contained_mass_kg >= self._env_min_success_mass_kg)
             & (boom_pos >= self.cfg.success_min_boom_rad)
             & (bucket_pos <= self.cfg.success_max_bucket_rad)
             & (root_pos_local[:, 0] <= self.cfg.success_max_root_x)
@@ -407,7 +521,7 @@ class WideYardV7ScoopRLEnv(DirectRLEnv):
         bucket_pos = joint_pos[:, self.bucket_joint_ids[0]]
 
         # Stage 1: High-water-mark approach toward nearest dense pile cell (zero center-line bias!).
-        not_yet_loaded = self._max_contained_mass_kg < self.cfg.min_success_mass_kg
+        not_yet_loaded = self._max_contained_mass_kg < self._env_min_success_mass_kg
         new_min_dist = torch.minimum(self._min_dist_to_dense_m, self._dist_to_dense_m)
         dist_gain = torch.clamp(self._min_dist_to_dense_m - new_min_dist, min=0.0, max=0.50)
         self._min_dist_to_dense_m = torch.where(not_yet_loaded, new_min_dist, self._min_dist_to_dense_m)
@@ -434,7 +548,7 @@ class WideYardV7ScoopRLEnv(DirectRLEnv):
         rew_fill = self.cfg.rew_fill_hwm_per_100kg * (delta_hwm_kg / 100.0)
 
         # Stage 3: Strict physical sequence: FILL -> SEAL CURL (<= -0.45 rad) -> LIFT & REVERSE.
-        loaded_now = self._contained_mass_kg >= self.cfg.min_success_mass_kg
+        loaded_now = self._contained_mass_kg >= self._env_min_success_mass_kg
         curl_frac = torch.clamp((0.62 - bucket_pos) / (0.62 - (-0.78)), 0.0, 1.0)
         new_curl_hwm = torch.where(
             loaded_now,
@@ -737,6 +851,56 @@ class WideYardV7ScoopRLEnv(DirectRLEnv):
                 rock_poses[..., 0] += dx.unsqueeze(-1)
                 rock_poses[..., 1] += dy.unsqueeze(-1)
 
+            # Optional V7 W4 multi-scoop residual pile depletion DR: carve realistic post-Cycle-1/2
+            # trenches by moving carved rocks cleanly into the side receiving hopper!
+            min_mass_reset = torch.full(
+                (n_reset,), float(self.cfg.min_success_mass_kg), dtype=torch.float32, device=self.device
+            )
+            if self.cfg.enable_residual_depletion_dr:
+                hx, hy = HOPPER_CENTER_XY
+                deplete_flags = torch.rand(n_reset, device=self.device) < float(self.cfg.residual_depletion_prob)
+                for i_local in range(n_reset):
+                    if not bool(deplete_flags[i_local].item()):
+                        continue
+                    rx_i = rock_poses[i_local, :, 0]
+                    ry_i = rock_poses[i_local, :, 1]
+                    tmpl = int(torch.randint(0, 3, (1,), device=self.device).item())
+                    if tmpl == 0:
+                        # Post-Cycle-1 carved center trench -> twin side banks + back wall!
+                        y_c = float((2.0 * torch.rand(1, device=self.device).item() - 1.0) * 0.65)
+                        carve = ((ry_i - y_c).abs() < 1.35) & (rx_i < 9.75)
+                    elif tmpl == 1:
+                        # Post-Cycle-2 single corner/side residual bank (left or right)!
+                        y_cut = float(0.45 + torch.rand(1, device=self.device).item() * 0.85)
+                        if bool(torch.rand(1, device=self.device).item() < 0.5):
+                            carve = ry_i < y_cut
+                        else:
+                            carve = ry_i > -y_cut
+                    else:
+                        # Post-Cycle-2 deep back-wall residual strip!
+                        x_cut = float(8.35 + torch.rand(1, device=self.device).item() * 0.85)
+                        carve = rx_i < x_cut
+                    # Always keep at least 480 rocks (~720 kg) in bay so scoop is physically achievable!
+                    n_carve = int(carve.sum().item())
+                    max_carve = max(0, self.num_rocks - 480)
+                    if n_carve > max_carve and max_carve > 0:
+                        carve_idx = torch.nonzero(carve, as_tuple=False).squeeze(-1)
+                        perm = torch.randperm(carve_idx.numel(), device=self.device)[:max_carve]
+                        carve = torch.zeros_like(carve)
+                        carve[carve_idx[perm]] = True
+                        n_carve = max_carve
+                    if n_carve > 0:
+                        k = n_carve
+                        rock_poses[i_local, carve, 0] = hx + (torch.rand(k, device=self.device) - 0.5) * 2.6
+                        rock_poses[i_local, carve, 1] = hy + (torch.rand(k, device=self.device) - 0.5) * 2.2
+                        rock_poses[i_local, carve, 2] = 0.20 + torch.rand(k, device=self.device) * 0.80
+                        n_rem = self.num_rocks - n_carve
+                        if n_rem < 1050:
+                            min_mass_reset[i_local] = float(self.cfg.residual_min_success_mass_kg)
+            self._env_min_success_mass_kg[env_ids_t] = min_mass_reset
+        else:
+            self._env_min_success_mass_kg[env_ids_t] = float(self.cfg.min_success_mass_kg)
+
         self._env_mode_id[env_ids_t] = mode_ids
         rock_poses[..., :3] += self.scene.env_origins[env_ids_t].unsqueeze(1)
         zero_rock_vel = torch.zeros(
@@ -785,6 +949,10 @@ class WideYardV7ScoopRLEnv(DirectRLEnv):
         # Reset per-env episode state & high-water marks.
         self.wheel_targets[env_ids_t] = 0.0
         self.position_targets[env_ids_t] = joint_pos[:, self.position_joint_ids]
+        self._prev_phys_cmd[env_ids_t, 0] = 0.0
+        self._prev_phys_cmd[env_ids_t, 1] = 0.0
+        self._prev_phys_cmd[env_ids_t, 2] = -0.10
+        self._prev_phys_cmd[env_ids_t, 3] = 0.45
         self.actions[env_ids_t] = 0.0
         self.previous_actions[env_ids_t] = 0.0
 

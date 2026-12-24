@@ -36,6 +36,7 @@ from wide_yard_v7_act import (
     V7_STATE_NORM_CLIP,
     V7_STATE_STD_FLOOR,
     V7_VISION_AUG_CONFIG,
+    V7_VISION_AUG_WIDE_CONFIG,
     WideYardV7Dataset,
     actor_inputs,
     apply_v7_train_odom_augmentation,
@@ -95,7 +96,9 @@ def parse_args() -> argparse.Namespace:
     parser.add_argument("--state-std-floor", type=float, default=V7_STATE_STD_FLOOR)
     parser.add_argument("--state-norm-clip", type=float, default=V7_STATE_NORM_CLIP)
     parser.add_argument("--aug-vision", action="store_true", help="Train-only photometric RGB aug.")
+    parser.add_argument("--aug-vision-wide", action="store_true", help="W4 wider dusk/glare photometric RGB aug (geometry-preserving).")
     parser.add_argument("--aug-odom", action="store_true", help="Train-only mild odom drift aug.")
+    parser.add_argument("--arm-label", type=str, default=None, help="Optional explicit arm label override for reports.")
     return parser.parse_args()
 
 
@@ -137,11 +140,12 @@ def main() -> None:
         float(args.temporal_ensemble_coeff) if args.temporal_ensemble_coeff is not None else None
     )
 
-    arm_label = (
+    arm_label = args.arm_label or (
         "blind_act"
         if args.mode == "masked_rgb_and_robot_state"
         else ("single_step_bc" if int(args.chunk_size) == 1 and (not args.use_vae) else "pure_vision_act")
     )
+    vision_aug_cfg = V7_VISION_AUG_WIDE_CONFIG if args.aug_vision_wide else (V7_VISION_AUG_CONFIG if args.aug_vision else None)
 
     plan_payload = {
         "schema": "wheel_loader_wide_yard_v7_act_plan_v1",
@@ -160,8 +164,8 @@ def main() -> None:
         "state_std_floor": float(args.state_std_floor),
         "state_norm_clip": float(args.state_norm_clip),
     }
-    if args.aug_vision:
-        plan_payload["aug_vision"] = V7_VISION_AUG_CONFIG
+    if vision_aug_cfg is not None:
+        plan_payload["aug_vision"] = vision_aug_cfg
     if args.aug_odom:
         plan_payload["aug_odom"] = V7_ODOM_AUG_CONFIG
     plan_sha256 = canonical_sha256(plan_payload)
@@ -220,8 +224,10 @@ def main() -> None:
         rgbs = np.stack([it["rgb"] for it in items], axis=0)
         if verify_train and args.aug_odom:
             states = apply_v7_train_odom_augmentation(states, rng)
-        if verify_train and args.aug_vision:
-            rgbs_input = apply_v7_train_vision_augmentation(rgbs, device="cuda", generator=aug_cuda_gen)
+        if verify_train and vision_aug_cfg is not None:
+            rgbs_input = apply_v7_train_vision_augmentation(
+                rgbs, device="cuda", generator=aug_cuda_gen, cfg=vision_aug_cfg
+            )
         else:
             rgbs_input = rgbs
         actions = torch.as_tensor(
