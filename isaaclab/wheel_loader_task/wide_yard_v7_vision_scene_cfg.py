@@ -16,6 +16,7 @@ from isaaclab.utils import configclass
 
 from .two_scoop_asset_paths import require_two_scoop_loader_asset
 from .wheel_loader_granular_multicycle_scene_cfg import GRANULAR_WHEEL_LOADER_CFG
+from .wide_yard_v7_assets import ensure_v7_quarry_loader_asset
 from .wide_yard_v7_layout import LOADER_DEFAULT_SPAWN_POS, PileMode
 from .wide_yard_v7_scene_cfg import (
     WideYardV7SceneCfg,
@@ -69,9 +70,14 @@ def build_wide_yard_v7_vision_scene_cfg(
     env_spacing: float = 34.0,
     replicate_physics: bool = True,
     clone_in_fabric: bool = True,
+    use_quarry_spill_guard_bucket: bool = False,
 ) -> WideYardV7VisionSceneCfg:
     """Build WideYardV7VisionSceneCfg matching V7 RL physics & hydraulic limits 1:1."""
-    loader_usd = require_two_scoop_loader_asset()
+    loader_usd = (
+        ensure_v7_quarry_loader_asset()
+        if use_quarry_spill_guard_bucket
+        else require_two_scoop_loader_asset()
+    )
     loader_cfg = deepcopy(GRANULAR_WHEEL_LOADER_CFG)
     loader_cfg.spawn.usd_path = str(loader_usd)
     loader_cfg.init_state.pos = LOADER_DEFAULT_SPAWN_POS

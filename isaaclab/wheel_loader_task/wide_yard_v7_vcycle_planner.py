@@ -115,81 +115,95 @@ class V7VCyclePlannerConfig:
     scoop_handoff_hold_s: float = 0.50
 
     # Carry & Z-bar self-leveling lift poses (zero forward OR backward spill!).
-    # Match scoop exit boom (0.40 rad) and hold full carry curl (-0.84 rad) until pre-lift rises above 0.42;
-    # at dump approach boom=0.68 -> bucket=-0.56 rad (steady cradle, zero spill!).
-    carry_boom_rad: float = 0.40
-    zbar_carry_world_pitch_rad: float = -1.24
-    dump_boom_rad: float = 0.68  # approach height: clears 1.35 m rim by +55 cm
-    dump_pour_boom_rad: float = 0.52  # pour dip once over mouth: world tilt = 1.30-0.52 = 44.7 deg > 39.4 deg friction angle!
-    dump_bucket_open_rad: float = 1.30
-    dump_bucket_shake_rad: float = 0.82
+    # Symmetrical low-CG cradle: carry boom low (0.20 rad) during reverse & cruise haul,
+    # holding world pitch steady at -0.84 rad (-48.1 deg) so BOTH the floor (+48 deg) and
+    # the back wall (+42 deg + solid +66 deg quarry spill guard) exceed the rock angle of
+    # repose (~39 deg) with zero backward or forward spillage!
+    carry_boom_rad: float = 0.20
+    zbar_carry_world_pitch_rad: float = -0.84
+    dump_boom_rad: float = 0.74  # commands 0.74 so even a 1.2-ton load with ~0.06 rad PD droop sits at ~0.68 rad!
+    dump_pour_boom_rad: float = 0.64  # gentle pour dip ONLY if residual > 25 kg -> world tilt 67.6 deg!
+    dump_bucket_open_rad: float = 1.82  # full Z-bar quarry dump angle (+63..68 deg world pitch, empties to 0 kg!)
+    dump_bucket_shake_rad: float = 1.55
 
-    # Stage 2: Turning-radius-invariant Direct Short V-Cycle Reverse!
-    # Simply reverse with full left articulation (+0.48 rad -> nose swings clockwise toward south)
-    # until `rear_heading` points directly at the hopper center (1.60, -7.80), then unwind steer!
-    # Works identically across ANY turning radius R in [5.5, 11.0] m and ANY bay exit lane!
-    v_apex_reverse_wheel: float = -2.35
-    v_apex_aim_tol_rad: float = 0.14
+    # Stage 2: Turning-radius-invariant Calm Direct Short V-Cycle Reverse!
+    # Reverse calmly at -1.45 rad/s (~1.16 m/s) with moderate +0.42 rad articulation until
+    # rear_heading over-rotates ~6 deg past angle_to_hopper (compensating for the ~10 deg CCW
+    # rear-chassis swing when unwinding +24 deg -> 0 deg stationary!), so the loader starts
+    # HAUL_TO_HOPPER aimed STRAIGHT at the hopper mouth (1.60, -7.35) with ZERO resquare!
+    v_apex_reverse_wheel: float = -1.45
+    v_apex_turn_steer_rad: float = 0.42
+    v_apex_aim_tol_rad: float = 0.14  # keeps compact apex ~(-4.8..5.9, +1.8) for direct zero-resquare haul!
     v_apex_min_hopper_angle_rad: float = -1.92  # -110 deg
-    v_apex_max_hopper_angle_rad: float = -0.88  # -50 deg
-    v_apex_timeout_s: float = 20.0
+    v_apex_max_hopper_angle_rad: float = -0.78  # -45 deg (prevents backing all the way to x=-9.3 on left/twin-peak!)
+    v_apex_timeout_s: float = 28.0
 
-    # Stage 3: Direct Straight-In Short V-Cycle Haul to Hopper (1.60, -7.80)!
-    # Because Stage 2 already pointed the nose straight at the hopper, Stage 3 glides almost
-    # straight across the open apron (~5-8 s), completely clear of the concrete bay walls!
+    # Stage 3: Calm Corridor-Aligned Haul to Hopper (1.60, -7.80) with Zero Rim Jitter!
+    # Moves along a smooth lookahead target on the x = 1.60 m north corridor so left/twin-peak
+    # exits arrive square to the hopper (never clipping the NW corner!), keeps boom LOW until
+    # the final straight-in leg (dist <= 6.2 m), brakes smoothly proportional to boom-invariant
+    # dock distance, and LATCHES stationary hold while finishing the lift (zero stop-start chatter!).
     hopper_line_x_m: float = HOPPER_CENTER_XY[0]  # 1.60 m
     hopper_center_y_m: float = HOPPER_CENTER_XY[1]  # -7.80 m
-    hopper_aim_y_m: float = HOPPER_CENTER_XY[1] + 0.45  # -7.35 m (lip arcs +0.8m into hopper center, +0.55m tire clearance!)
-    hopper_prelift_dist_m: float = 9.20  # distance from root to hopper center to start Z-bar pre-lift
-    hopper_dump_min_boom_rad: float = 0.60
-    hopper_dump_min_heading_rad: float = -2.00  # -115 deg
-    hopper_dump_max_heading_rad: float = -0.82  # -47 deg
-    hopper_dump_bucket_x_margin_m: float = 0.42  # bucket center within [0.22, 2.98]
+    hopper_aim_y_m: float = HOPPER_CENTER_XY[1] + 0.45  # -7.35 m
+    hopper_dock_target_y_m: float = -6.78  # gentle coast glides smoothly to stop at ~-6.95 m (clr >= 0.48 m!)
+    hopper_prelift_dist_m: float = 6.20  # raise boom ONLY on final straight-in approach!
+    hopper_dump_min_boom_rad: float = 0.58
+    hopper_dump_min_heading_rad: float = -2.02  # -116 deg
+    hopper_dump_max_heading_rad: float = -0.90  # -51.6 deg (allows clean 1-shot dock from left/twin-peak lanes!)
+    hopper_dump_bucket_x_margin_m: float = 0.85  # keeps 2.80 m bucket cleanly inside 3.60 m hopper mouth [0.65, 2.55]!
     hopper_dump_bucket_y_target_range: tuple[float, float] = (-8.25, -6.68)
     hopper_min_safe_chassis_clr_m: float = 0.36
-    haul_fast_wheel: float = 2.35
-    haul_slow_wheel: float = 0.90
-    haul_steer_gain: float = 1.90
-    haul_timeout_s: float = 34.0
+    hopper_resquare_trigger_clr_m: float = 0.44  # 44 cm safety margin when genuinely misaligned (0% hopper collision!)
+    haul_fast_wheel: float = 1.55
+    haul_slow_wheel: float = 0.65
+    haul_creep_wheel: float = 0.28
+    haul_steer_gain: float = 1.55
+    haul_dock_settle_speed_m_s: float = 0.06
+    haul_dock_settle_steps: int = 4  # 0.4 s rock-steady pause before opening bucket
+    haul_timeout_s: float = 44.0
 
-    # Stage 4: Dump, shake, lift-clear rim, back clear & verify delivery.
+    # Stage 4: Calm Waterfall Pour, gentle dip only if needed, lift-clear rim & back out.
     dump_tip_min_s: float = 3.20
-    dump_shake_s: float = 4.20
-    dump_shake_half_period_s: float = 0.65
-    dump_max_tip_s: float = 9.00
-    dump_lift_clear_s: float = 0.80
-    clear_hopper_min_root_y_m: float = -0.40
-    clear_hopper_reverse_wheel: float = -1.80
+    dump_gentle_dip_start_s: float = 2.60
+    dump_shake_start_s: float = 5.00
+    dump_shake_half_period_s: float = 1.00
+    dump_max_tip_s: float = 9.50
+    dump_lift_clear_s: float = 0.90
+    clear_hopper_min_root_y_m: float = -1.40
+    clear_hopper_reverse_wheel: float = -1.35
     clear_hopper_settle_s: float = 1.20
-    dump_clear_timeout_s: float = 26.0
+    dump_clear_timeout_s: float = 30.0
 
-    # Stage 5: Compact return to clean wide-bay apron pose (-3.10, 0.0, yaw=0.0)
-    # matching the V7 pure-vision ACT in-distribution spawn box (y in [-0.48, +0.48], yaw in [-0.08, +0.08]).
-    return_reverse_wheel: float = -2.30
+    # Stage 5: Smooth return (empty bucket) to clean wide-bay apron pose (-3.10, 0.0, yaw=0.0).
+    return_reverse_wheel: float = -2.35
     return_apron_x_m: float = -3.10
-    return_apron_y_tol_m: float = 0.36
-    return_apron_x_tol_m: float = 0.30
-    return_apron_yaw_tol_rad: float = 0.085
-    return_apron_steer_tol_rad: float = 0.07
+    return_apron_y_tol_m: float = 0.44  # matches W4 ACT training apron centering (±0.50 m) without multi-loop oscillation!
+    return_apron_x_tol_m: float = 0.35
+    return_apron_yaw_tol_rad: float = 0.095
+    return_apron_steer_tol_rad: float = 0.08
     return_apron_speed_tol_m_s: float = 0.10
-    return_forward_fast_wheel: float = 2.25
+    return_forward_fast_wheel: float = 2.35
     return_forward_crawl_wheel: float = 0.90
     return_scoop_ready_boom_rad: float = -0.10
     return_scoop_ready_bucket_rad: float = 0.45
-    return_timeout_s: float = 65.0
+    return_timeout_s: float = 85.0
 
-    # Slew limits for smooth non-scoop planner motions (physical units per 0.1 s step).
-    planner_max_wheel_delta: float = 0.60
-    planner_max_steer_delta: float = 0.12
-    planner_max_boom_delta: float = 0.030
-    planner_max_bucket_delta: float = 0.055
-    planner_dump_bucket_delta: float = 0.130
+    # Slew limits for calm, rock-steady loaded motions (physical units per 0.1 s step).
+    planner_max_wheel_delta: float = 0.24
+    planner_empty_wheel_delta: float = 0.36
+    planner_max_steer_delta: float = 0.055
+    planner_empty_steer_delta: float = 0.085
+    planner_max_boom_delta: float = 0.022
+    planner_dump_boom_delta: float = 0.012
+    planner_max_bucket_delta: float = 0.035
+    planner_dump_bucket_delta: float = 0.060
 
     # Joint physical limits for planner commands.
     wheel_bounds: tuple[float, float] = (-3.20, 3.60)
     steer_bounds: tuple[float, float] = (-0.48, 0.48)
     boom_bounds: tuple[float, float] = (-0.17, 0.85)
-    bucket_bounds: tuple[float, float] = (-0.88, 1.30)
+    bucket_bounds: tuple[float, float] = (-0.88, 1.86)
 
 
 class WideYardV7VCyclePlanner:
@@ -237,11 +251,16 @@ class WideYardV7VCyclePlanner:
         self._cycle_peak_abs_steer_rad: float = 0.0
         self._cycle_cut_lip_y_m: float = 0.0
         self._cycle_scoop_steps: int = 0
+        self._cycle_haul_resquare_count: int = 0
 
-        # Substage tracking for V-apex, haul square-up, dump, and return.
+        # Substage tracking for V-apex, haul dock latch & square-up, dump, and return.
         self._v_apex_unwinding: bool = False
         self._haul_leg: str = "north_gate"
+        self._haul_dock_latched: bool = False
+        self._haul_dock_hold_steer: float = 0.0
+        self._haul_dock_settle_count: int = 0
         self._haul_resquare_steps: int = 0
+        self._haul_resquare_boom_hold: float = 0.20
         self._haul_stall_steps: int = 0
         self._dump_substage: str = "tip_and_shake"
         self._dump_substage_step: int = 0
@@ -299,6 +318,7 @@ class WideYardV7VCyclePlanner:
             self._cycle_peak_abs_steer_rad = 0.0
             self._cycle_cut_lip_y_m = 0.0
             self._cycle_scoop_steps = 0
+            self._cycle_haul_resquare_count = 0
             self._pending_rock_flight_summary = {}
             self.just_entered_scoop = True
         elif next_stage == V7VCycleStage.REVERSE_TO_V_APEX:
@@ -306,7 +326,11 @@ class WideYardV7VCyclePlanner:
             self.just_finished_scoop = True
         elif next_stage == V7VCycleStage.HAUL_TO_HOPPER:
             self._haul_leg = "north_gate"
+            self._haul_dock_latched = False
+            self._haul_dock_hold_steer = 0.0
+            self._haul_dock_settle_count = 0
             self._haul_resquare_steps = 0
+            self._haul_resquare_boom_hold = self.cfg.carry_boom_rad
             self._haul_stall_steps = 0
         elif next_stage == V7VCycleStage.DUMP_AND_CLEAR:
             self._dump_substage = "tip_and_shake"
@@ -339,6 +363,8 @@ class WideYardV7VCyclePlanner:
         bucket: float,
         *,
         dump_valve_fast: bool = False,
+        gentle_dump_boom: bool = False,
+        empty_bucket_mode: bool = False,
     ) -> V7PhysicalCommand:
         if self._prev_cmd is None:
             self._prev_cmd = V7PhysicalCommand(
@@ -349,6 +375,21 @@ class WideYardV7VCyclePlanner:
                 dump_valve_fast=False,
             )
         p = self._prev_cmd
+        w_lim = (
+            self.cfg.planner_empty_wheel_delta
+            if empty_bucket_mode
+            else self.cfg.planner_max_wheel_delta
+        )
+        s_lim = (
+            self.cfg.planner_empty_steer_delta
+            if empty_bucket_mode
+            else self.cfg.planner_max_steer_delta
+        )
+        bm_lim = (
+            self.cfg.planner_dump_boom_delta
+            if gentle_dump_boom
+            else self.cfg.planner_max_boom_delta
+        )
         bk_lim = (
             self.cfg.planner_dump_bucket_delta
             if dump_valve_fast
@@ -357,17 +398,17 @@ class WideYardV7VCyclePlanner:
         cmd = V7PhysicalCommand(
             wheel_vel_rad_s=_clamp(
                 p.wheel_vel_rad_s
-                + _clamp(wheel - p.wheel_vel_rad_s, -self.cfg.planner_max_wheel_delta, self.cfg.planner_max_wheel_delta),
+                + _clamp(wheel - p.wheel_vel_rad_s, -w_lim, w_lim),
                 *self.cfg.wheel_bounds,
             ),
             steer_rad=_clamp(
                 p.steer_rad
-                + _clamp(steer - p.steer_rad, -self.cfg.planner_max_steer_delta, self.cfg.planner_max_steer_delta),
+                + _clamp(steer - p.steer_rad, -s_lim, s_lim),
                 *self.cfg.steer_bounds,
             ),
             boom_rad=_clamp(
                 p.boom_rad
-                + _clamp(boom - p.boom_rad, -self.cfg.planner_max_boom_delta, self.cfg.planner_max_boom_delta),
+                + _clamp(boom - p.boom_rad, -bm_lim, bm_lim),
                 *self.cfg.boom_bounds,
             ),
             bucket_rad=_clamp(
@@ -543,7 +584,10 @@ class WideYardV7VCyclePlanner:
             self._v_apex_unwinding = True
 
         if self._v_apex_unwinding:
-            if abs(snap.steering_rad) <= 0.10 or stage_elapsed_s >= self.cfg.v_apex_timeout_s:
+            if (
+                (abs(snap.steering_rad) <= 0.08 and abs(snap.root_speed_m_s) <= 0.14)
+                or stage_elapsed_s >= self.cfg.v_apex_timeout_s
+            ):
                 self._enter_stage(
                     V7VCycleStage.HAUL_TO_HOPPER,
                     note=(
@@ -563,12 +607,12 @@ class WideYardV7VCyclePlanner:
             return self._dispatch(snap, None)
 
         # If still deep in the bay (x > 3.6), back slightly straighter first so bucket exits walls;
-        # otherwise apply full +0.48 rad left steer in reverse to swing the front nose smoothly
-        # clockwise until rear_heading aims straight at the hopper!
+        # otherwise apply smooth moderate +0.42 rad left steer in reverse so the nose swings
+        # gently toward south without rigid-tire lateral scrub chatter!
         if snap.root_x_m > 3.60:
-            steer_cmd = _clamp(-0.6 * snap.front_heading_rad, -0.22, 0.22)
+            steer_cmd = _clamp(-0.6 * snap.front_heading_rad, -0.20, 0.20)
         else:
-            steer_cmd = 0.48
+            steer_cmd = self.cfg.v_apex_turn_steer_rad
         return self._smooth_cmd(snap, self.cfg.v_apex_reverse_wheel, steer_cmd, boom_target, bucket_target)
 
     def _step_haul_to_hopper(
@@ -582,7 +626,10 @@ class WideYardV7VCyclePlanner:
             )
             return None
 
-        # Onboard forward-kinematics estimate of bucket center relative to hopper interior.
+        # Compute BOTH current bucket center AND boom-invariant predicted bucket center at
+        # final dump height (dump_boom_rad). Using the boom-invariant dock coordinates eliminates
+        # the boom-lift retraction limit-cycle (lifting boom 0.20 -> 0.66 retracts bucket ~25 cm,
+        # which previously pulled the bucket out of the dump gate and triggered start-stop lunges!).
         bkt_x, bkt_y, _bkt_z = compute_bucket_center_world_xy(
             snap.root_x_m,
             snap.root_y_m,
@@ -590,12 +637,22 @@ class WideYardV7VCyclePlanner:
             snap.boom_rad,
             snap.bucket_rad,
         )
+        dock_boom = max(snap.boom_rad, self.cfg.dump_boom_rad)
+        dock_bucket = self._zbar_carry_bucket(dock_boom)
+        bkt_dock_x, bkt_dock_y, _ = compute_bucket_center_world_xy(
+            snap.root_x_m,
+            snap.root_y_m,
+            snap.front_heading_rad,
+            dock_boom,
+            dock_bucket,
+        )
+
         hx0, hx1 = HOPPER_INTERIOR_X_BOUNDS
         hy_lo, hy_hi = self.cfg.hopper_dump_bucket_y_target_range
-        bkt_over_x = (hx0 + self.cfg.hopper_dump_bucket_x_margin_m) <= bkt_x <= (
+        bkt_over_x = (hx0 + self.cfg.hopper_dump_bucket_x_margin_m) <= bkt_dock_x <= (
             hx1 - self.cfg.hopper_dump_bucket_x_margin_m
         )
-        bkt_over_y = hy_lo <= bkt_y <= hy_hi
+        bkt_over_y = hy_lo <= bkt_dock_y <= hy_hi
         heading_ok = (
             self.cfg.hopper_dump_min_heading_rad
             <= snap.front_heading_rad
@@ -606,25 +663,38 @@ class WideYardV7VCyclePlanner:
             self.cfg.hopper_line_x_m - snap.root_x_m,
             self.cfg.hopper_aim_y_m - snap.root_y_m,
         )
-        dist_bkt_to_hopper = math.hypot(
-            self.cfg.hopper_line_x_m - bkt_x,
-            self.cfg.hopper_aim_y_m - bkt_y,
-        )
 
-        # Z-bar self-leveling pre-lift smoothly raises boom to 0.68 rad before reaching hopper rim!
-        near_hopper = dist_root_to_hopper <= self.cfg.hopper_prelift_dist_m
+        # Keep boom LOW (0.20 rad, low CG!) during curved apron cruise; smoothly raise boom
+        # ONLY during the final straight-in approach (dist <= 6.20 m) or once docked!
+        near_hopper = (
+            dist_root_to_hopper <= self.cfg.hopper_prelift_dist_m
+            and abs(snap.root_x_m - self.cfg.hopper_line_x_m) <= 2.60
+        ) or self._haul_dock_latched
         boom_target = self.cfg.dump_boom_rad if near_hopper else self.cfg.carry_boom_rad
         bucket_target = self._zbar_carry_bucket(snap.boom_rad)
 
-        # Dump readiness: bucket cleanly centered over hopper interior, boom high enough
-        # to clear 1.35 m wall, and chassis safely clear of hopper outer walls!
+        # Latched dock-and-settle gate: once the boom-invariant dock pose sits cleanly over
+        # the hopper interior with safe chassis clearance, LATCH stationary hold (wheel=0,
+        # fixed steer), finish lifting boom smoothly to >= 0.62 rad, and wait 0.4 s until
+        # speed <= 0.06 m/s before beginning the calm waterfall pour!
         if (
-            bkt_over_x
+            not self._haul_dock_latched
+            and bkt_over_x
             and bkt_over_y
             and heading_ok
             and snap.hopper_chassis_clearance_m >= self.cfg.hopper_min_safe_chassis_clr_m
         ):
-            if snap.boom_rad >= self.cfg.hopper_dump_min_boom_rad:
+            self._haul_dock_latched = True
+            self._haul_dock_hold_steer = float(snap.steering_rad)
+            self._haul_dock_settle_count = 0
+
+        if self._haul_dock_latched:
+            settled = (
+                snap.boom_rad >= self.cfg.hopper_dump_min_boom_rad
+                and snap.root_speed_m_s <= self.cfg.haul_dock_settle_speed_m_s
+            )
+            self._haul_dock_settle_count = (self._haul_dock_settle_count + 1) if settled else 0
+            if self._haul_dock_settle_count >= self.cfg.haul_dock_settle_steps:
                 self._enter_stage(
                     V7VCycleStage.DUMP_AND_CLEAR,
                     note=(
@@ -634,24 +704,27 @@ class WideYardV7VCyclePlanner:
                     ),
                 )
                 return self._dispatch(snap, None)
-            # Hold wheels stationary while boom finishes lifting cleanly to >= 0.60 rad!
-            return self._smooth_cmd(snap, 0.0, snap.steering_rad, self.cfg.dump_boom_rad, bucket_target)
+            return self._smooth_cmd(
+                snap, 0.0, self._haul_dock_hold_steer, self.cfg.dump_boom_rad, bucket_target
+            )
 
-        # Safety guard: if chassis nears hopper misaligned or loader stalls, back cleanly along
-        # reverse bearing to re-aim straight at the hopper.
-        if self._haul_resquare_steps == 0 and stage_elapsed_s >= 2.0 and snap.root_speed_m_s < 0.08:
+        # Safety guard: only trigger resquare if genuinely close to hopper outer wall while
+        # misaligned (clr <= 0.32 m) or stalled for 2.5 s. Keep boom steady while backing up!
+        if self._haul_resquare_steps == 0 and stage_elapsed_s >= 2.5 and snap.root_speed_m_s < 0.06:
             self._haul_stall_steps += 1
         else:
             self._haul_stall_steps = 0
 
         too_close_misaligned = (
-            snap.hopper_chassis_clearance_m <= (self.cfg.hopper_min_safe_chassis_clr_m + 0.06)
+            snap.hopper_chassis_clearance_m <= self.cfg.hopper_resquare_trigger_clr_m
             and (not (bkt_over_x and bkt_over_y and heading_ok))
         )
-        stalled = self._haul_stall_steps >= 15
+        stalled = self._haul_stall_steps >= 25
         if (too_close_misaligned or stalled) and self._haul_resquare_steps == 0:
-            self._haul_resquare_steps = 28
+            self._haul_resquare_steps = 30
+            self._haul_resquare_boom_hold = max(self.cfg.carry_boom_rad, snap.boom_rad)
             self._haul_stall_steps = 0
+            self._cycle_haul_resquare_count += 1
 
         if self._haul_resquare_steps > 0:
             self._haul_resquare_steps -= 1
@@ -659,42 +732,64 @@ class WideYardV7VCyclePlanner:
                 self.cfg.hopper_aim_y_m - snap.root_y_m,
                 self.cfg.hopper_line_x_m - snap.root_x_m,
             )
-            # If we approached too shallow from the west (heading > -50 deg), back out with
-            # +0.46 steer (CW nose swing) so we gain north/south alignment instead of retracing!
-            if snap.front_heading_rad > (self.cfg.hopper_dump_max_heading_rad - 0.06):
-                steer_rev = 0.46
+            if snap.front_heading_rad > (self.cfg.hopper_dump_max_heading_rad - 0.08):
+                steer_rev = 0.40
             else:
-                # In reverse, +steer decreases rear_heading (CW), -steer increases rear_heading (CCW).
                 yaw_err = _wrap_angle(angle_to_hopper - snap.rear_heading_rad)
-                steer_rev = _clamp(-1.8 * yaw_err, -0.46, 0.46)
-            return self._smooth_cmd(snap, -1.90, steer_rev, self.cfg.carry_boom_rad, bucket_target)
+                steer_rev = _clamp(-1.5 * yaw_err, -0.40, 0.40)
+            return self._smooth_cmd(
+                snap, -1.25, steer_rev, self._haul_resquare_boom_hold, bucket_target
+            )
 
-        # Direct straight-in steering toward hopper dump center (1.60, -7.35), with an
-        # automatic north-apron curve waypoint when starting far west (angle > -50 deg,
-        # e.g., after a far-left twin-peak scoop) so the loader NEVER approaches the west
-        # corner at a shallow angle!
+        # One-shot safe-cone corridor alignment (zero NW corner clip, zero bay-wall corner snag!):
+        # Only engage cone_entry when genuinely far west (angle_to_hopper > -51.5 deg); aim gently
+        # south-east toward (-2.00, -0.40) and switch to direct hopper aim at x >= -3.60 m (or <= -54 deg)
+        # so the vehicle NEVER steers east toward the concrete bay corner at (x=+5.40, y=-4.20)!
         angle_to_hopper = math.atan2(
             self.cfg.hopper_aim_y_m - snap.root_y_m,
             self.cfg.hopper_line_x_m - snap.root_x_m,
         )
-        if angle_to_hopper > -0.86 and snap.root_y_m > -0.20 and snap.root_x_m < -3.50:
-            aim_x = self.cfg.hopper_line_x_m
-            aim_y = -2.20
-        else:
-            aim_x = self.cfg.hopper_line_x_m
-            aim_y = self.cfg.hopper_aim_y_m
-        steer_target_angle = math.atan2(aim_y - snap.root_y_m, aim_x - snap.root_x_m)
-        heading_err = _wrap_angle(steer_target_angle - snap.front_heading_rad)
-        steer_cmd = _clamp(self.cfg.haul_steer_gain * heading_err, -0.48, 0.48)
+        if self._haul_leg == "north_gate":
+            if angle_to_hopper <= math.radians(-50.5) or snap.root_x_m >= -3.20:
+                self._haul_leg = "in_cone"
+            else:
+                self._haul_leg = "cone_entry"
+        elif self._haul_leg == "cone_entry":
+            if angle_to_hopper <= math.radians(-53.5) or snap.root_x_m >= -3.20:
+                self._haul_leg = "in_cone"
 
-        if dist_bkt_to_hopper < 2.20 or abs(heading_err) > 0.35:
+        if self._haul_leg == "cone_entry":
+            steer_target_angle = math.atan2(
+                1.50 - snap.root_y_m,
+                -2.20 - snap.root_x_m,
+            )
+        else:
+            steer_target_angle = angle_to_hopper
+        heading_err = _wrap_angle(steer_target_angle - snap.front_heading_rad)
+        steer_cmd = _clamp(self.cfg.haul_steer_gain * heading_err, -0.44, 0.44)
+        # Active bay-wall repulsion guard: if bucket ever nears the front-right concrete bay corner,
+        # steer decisively clockwise (south toward open apron / hopper) so it can never snag!
+        if snap.bay_wall_clearance_m <= 0.35 and snap.root_y_m > -3.0:
+            steer_cmd = -0.44
+
+        # Smooth distance-proportional speed ramp into the hopper dock (zero abrupt stop!).
+        rem_dock_y = max(0.0, bkt_dock_y - self.cfg.hopper_dock_target_y_m)
+        if self._haul_leg == "in_cone" and rem_dock_y <= 3.60:
+            if rem_dock_y <= 0.35:
+                wheel_cmd = self.cfg.haul_creep_wheel
+            else:
+                frac = _clamp((rem_dock_y - 0.35) / 3.25, 0.0, 1.0)
+                wheel_cmd = self.cfg.haul_creep_wheel + frac * (
+                    self.cfg.haul_fast_wheel - self.cfg.haul_creep_wheel
+                )
+        elif abs(heading_err) > 0.38 or dist_root_to_hopper < 5.50:
             wheel_cmd = self.cfg.haul_slow_wheel
         else:
             wheel_cmd = self.cfg.haul_fast_wheel
 
-        # If bucket slightly overshot past south margin while centered, crawl gently back.
-        if bkt_y < hy_lo and bkt_over_x and heading_ok:
-            wheel_cmd = -0.85
+        # If bucket slightly overshot past south margin while centered, creep gently back.
+        if bkt_dock_y < hy_lo and bkt_over_x and heading_ok:
+            wheel_cmd = -0.55
             steer_cmd = 0.0
 
         return self._smooth_cmd(snap, wheel_cmd, steer_cmd, boom_target, bucket_target)
@@ -711,61 +806,57 @@ class WideYardV7VCyclePlanner:
         sub_s = self._dump_substage_step * float(self.cfg.step_dt)
 
         if self._dump_substage == "tip_and_shake":
-            # Hold wheels stationary over hopper mouth:
-            # 1) Open bucket past +0.85 rad at boom=0.68 (high above 1.35 m rim),
-            # 2) Dip boom smoothly to 0.52 rad while tipping bucket to +1.30 rad so world pitch
-            #    reaches +44.7 deg (> 39.4 deg rock friction angle!) and empties 100% of load!
-            # 3) Gently shake until bucket is empty (<= 25 kg) or max tip time reached.
+            # Calm, rock-steady waterfall pour:
+            # 1) Wheels stay smoothly parked at 0.0 (zero instant brake jump, zero chatter!),
+            # 2) Bucket smoothly opens to +1.30 rad at 0.52 rad/s while boom holds steady at 0.64,
+            # 3) If > 25 kg remains after 2.6 s, boom glides gently down to 0.54 rad (0.10 rad/s)
+            #    so world tilt reaches +43.5 deg (> 39.4 deg friction angle) and empties cleanly,
+            # 4) Only perform a slow gentle tap (1.30 <-> 1.05) if > 40 kg is still wedged after 5.0 s!
             emptied_clean = (
                 sub_s >= self.cfg.dump_tip_min_s
                 and snap.contained_mass_kg <= 25.0
             )
-            finished_shake = (
-                sub_s >= (self.cfg.dump_tip_min_s + self.cfg.dump_shake_s)
+            finished_gentle = (
+                sub_s >= (self.cfg.dump_shake_start_s + 2.0)
                 and snap.contained_mass_kg <= 45.0
             )
-            if emptied_clean or finished_shake or sub_s >= self.cfg.dump_max_tip_s:
+            if emptied_clean or finished_gentle or sub_s >= self.cfg.dump_max_tip_s:
                 self._dump_substage = "lift_clear_rim"
                 self._dump_substage_step = 0
                 return self._step_dump_and_clear(snap, stage_elapsed_s)
 
-            boom_t = self.cfg.dump_pour_boom_rad if snap.bucket_rad >= 0.70 else self.cfg.dump_boom_rad
-            if sub_s < self.cfg.dump_tip_min_s:
+            need_gentle_dip = (
+                sub_s >= self.cfg.dump_gentle_dip_start_s
+                and snap.bucket_rad >= 1.50
+                and snap.contained_mass_kg > 25.0
+            )
+            boom_t = self.cfg.dump_pour_boom_rad if need_gentle_dip else (self.cfg.dump_boom_rad - 0.02)
+
+            if sub_s < self.cfg.dump_shake_start_s or snap.contained_mass_kg <= 40.0:
                 bucket_target = self.cfg.dump_bucket_open_rad
             else:
                 half_steps = max(1, round(self.cfg.dump_shake_half_period_s / float(self.cfg.step_dt)))
                 shake_step = self._dump_substage_step - round(
-                    self.cfg.dump_tip_min_s / float(self.cfg.step_dt)
+                    self.cfg.dump_shake_start_s / float(self.cfg.step_dt)
                 )
                 shake_in = (max(0, shake_step) // half_steps) % 2 == 1
                 bucket_target = (
                     self.cfg.dump_bucket_shake_rad if shake_in else self.cfg.dump_bucket_open_rad
                 )
             self._dump_substage_step += 1
-            # Instant zero-wheel brake (plus gentle reverse hold if chassis crept < 0.30 m)
-            # so forward coasting or bucket CG shift can NEVER creep into the hopper wall!
-            brake_wheel = -0.30 if snap.hopper_chassis_clearance_m < 0.30 else 0.0
-            cmd = self._smooth_cmd(
+            return self._smooth_cmd(
                 snap,
-                brake_wheel,
-                snap.steering_rad,
+                0.0,
+                self._haul_dock_hold_steer,
                 boom_t,
                 bucket_target,
                 dump_valve_fast=True,
+                gentle_dump_boom=True,
             )
-            cmd = V7PhysicalCommand(
-                wheel_vel_rad_s=brake_wheel,
-                steer_rad=cmd.steer_rad,
-                boom_rad=cmd.boom_rad,
-                bucket_rad=cmd.bucket_rad,
-                dump_valve_fast=True,
-            )
-            self._prev_cmd = cmd
-            return cmd
 
         if self._dump_substage == "lift_clear_rim":
-            # Briefly raise boom back to 0.66 & curl empty bucket to +0.45 so cutting lip clears
-            # the 1.35 m hopper rim by >1.0 m before reversing back out!
+            # Smoothly raise boom back to 0.66 & curl empty bucket to +0.45 so cutting lip clears
+            # the 1.35 m hopper rim cleanly before backing out!
             self._dump_substage_step += 1
             if sub_s >= self.cfg.dump_lift_clear_s or (snap.boom_rad >= 0.60 and snap.bucket_rad <= 0.70):
                 self._dump_substage = "back_clear_and_verify"
@@ -775,17 +866,17 @@ class WideYardV7VCyclePlanner:
             return self._smooth_cmd(
                 snap,
                 0.0,
-                0.0,
+                self._haul_dock_hold_steer,
                 self.cfg.dump_boom_rad,
                 0.45,
                 dump_valve_fast=True,
             )
 
-        # Substage: back_clear_and_verify (reverse straight out of hopper zone, then settle & log).
+        # Substage: back_clear_and_verify (reverse smoothly out of hopper zone, then settle & log).
         self._dump_substage_step += 1
         clear_of_hopper = snap.root_y_m >= self.cfg.clear_hopper_min_root_y_m
         if not clear_of_hopper:
-            boom_t = self.cfg.dump_boom_rad if snap.root_y_m < -0.90 else 0.40
+            boom_t = self.cfg.dump_boom_rad if snap.root_y_m < -0.90 else 0.36
             return self._smooth_cmd(
                 snap,
                 self.cfg.clear_hopper_reverse_wheel,
@@ -793,13 +884,14 @@ class WideYardV7VCyclePlanner:
                 boom_t,
                 0.45,
                 dump_valve_fast=True,
+                empty_bucket_mode=True,
             )
 
         # Hold briefly while dumped rocks finish settling inside hopper, then record cycle!
         self._dump_clear_settle_steps += 1
         settle_req = max(1, round(self.cfg.clear_hopper_settle_s / float(self.cfg.step_dt)))
         if self._dump_clear_settle_steps < settle_req:
-            return self._smooth_cmd(snap, 0.0, 0.0, 0.36, 0.55)
+            return self._smooth_cmd(snap, 0.0, 0.0, 0.32, 0.45, empty_bucket_mode=True)
 
         # Verify & record completed cycle using unique rock IDs stably inside hopper.
         new_ids = sorted(snap.stable_hopper_ids - self._cycle_baseline_hopper_ids)
@@ -812,6 +904,10 @@ class WideYardV7VCyclePlanner:
         else:
             lost_mass_kg = 0.0
 
+        transit_spilled_kg = max(
+            0.0,
+            float(self._cycle_scooped_mass_kg) - float(new_mass_kg) - float(snap.contained_mass_kg),
+        )
         rec = {
             "cycle": self.cycle_index,
             "scooped_mass_kg": round(self._cycle_scooped_mass_kg, 2),
@@ -821,6 +917,8 @@ class WideYardV7VCyclePlanner:
             "new_delivered_mass_kg": round(new_mass_kg, 2),
             "cumulative_hopper_mass_kg": round(float(snap.stable_hopper_mass_kg), 2),
             "residual_mass_kg": round(float(snap.contained_mass_kg), 2),
+            "transit_spilled_mass_kg": round(transit_spilled_kg, 2),
+            "haul_resquare_count": int(self._cycle_haul_resquare_count),
             "lost_earlier_rocks": len(lost_ids),
             "lost_earlier_mass_kg": round(lost_mass_kg, 2),
             "cut_lip_y_m": round(self._cycle_cut_lip_y_m, 3),
@@ -867,30 +965,31 @@ class WideYardV7VCyclePlanner:
         bucket_t = self.cfg.return_scoop_ready_bucket_rad
 
         if self._return_substage == "reverse_to_west":
-            # 5a) Reverse CCW from hopper (1.60, -0.4, ryaw~-60..-90) past ryaw=0 into slight
-            # +yaw (+22 deg) so reversing pulls y back down toward y=0 while heading west to x <= -8.0 m,
-            # then unwind gently back toward ryaw=0 so forward_to_apron launches cleanly east!
-            if snap.rear_heading_rad < 0.0 and snap.root_x_m > -6.80:
+            # 5a) Reverse CCW from hopper back to x <= -8.2 m without over-rotating upward into
+            # large +yaw (which previously forced multi-loop realigns on steep -75 deg exits!).
+            if snap.rear_heading_rad < -0.12 and snap.root_x_m > -7.20:
                 steer_cmd = -0.48
             elif snap.root_x_m > -8.20:
-                des_rear_yaw = _clamp(math.atan2(0.95 * snap.root_y_m, 2.80), -0.46, 0.46)
+                des_rear_yaw = _clamp(math.atan2(0.85 * snap.root_y_m, 3.00), -0.36, 0.32)
                 yaw_err = _wrap_angle(des_rear_yaw - snap.rear_heading_rad)
-                steer_cmd = _clamp(-2.10 * yaw_err, -0.48, 0.48)
-            else:
-                yaw_err = _wrap_angle(0.0 - snap.rear_heading_rad)
                 steer_cmd = _clamp(-2.20 * yaw_err, -0.48, 0.48)
-            if (snap.root_x_m <= -8.40 and abs(snap.rear_heading_rad) <= 0.25) or (snap.root_x_m <= -9.60):
+            else:
+                yaw_err = _wrap_angle(-0.04 - snap.rear_heading_rad)
+                steer_cmd = _clamp(-2.20 * yaw_err, -0.48, 0.48)
+            if (snap.root_x_m <= -8.40 and abs(snap.rear_heading_rad) <= 0.28) or (snap.root_x_m <= -9.60):
                 self._return_substage = "unwind_west"
                 self._return_substage_step = 0
                 return self._step_return_to_apron(snap, stage_elapsed_s)
-            return self._smooth_cmd(snap, self.cfg.return_reverse_wheel, steer_cmd, boom_t, bucket_t)
+            return self._smooth_cmd(
+                snap, self.cfg.return_reverse_wheel, steer_cmd, boom_t, bucket_t, empty_bucket_mode=True
+            )
 
         if self._return_substage == "unwind_west":
-            if abs(snap.steering_rad) <= 0.08 or self._return_substage_step >= 10:
+            if abs(snap.steering_rad) <= 0.08 or self._return_substage_step >= 12:
                 self._return_substage = "forward_to_apron"
                 self._return_substage_step = 0
                 return self._step_return_to_apron(snap, stage_elapsed_s)
-            return self._smooth_cmd(snap, 0.0, 0.0, boom_t, bucket_t)
+            return self._smooth_cmd(snap, 0.0, 0.0, boom_t, bucket_t, empty_bucket_mode=True)
 
         if self._return_substage == "forward_to_apron":
             # 5b) Pure-pursuit along the y = 0.0 centerline from west staging (-8.2 -> +0.8 m).
@@ -898,7 +997,8 @@ class WideYardV7VCyclePlanner:
             # Carry empty bucket slightly raised (boom=0.12) while aligning, lower to -0.10 at settle.
             align_boom = 0.12 if snap.root_x_m > -2.50 else boom_t
             x_err = self.cfg.return_apron_x_m - snap.root_x_m
-            des_hdg = math.atan2(-snap.root_y_m, 2.80)
+            la = 2.80
+            des_hdg = math.atan2(-snap.root_y_m, la)
             hdg_err = _wrap_angle(des_hdg - snap.front_heading_rad)
             steer_cmd = _clamp(2.10 * hdg_err, -0.48, 0.48)
 
@@ -907,8 +1007,8 @@ class WideYardV7VCyclePlanner:
                 and abs(snap.front_heading_rad) <= self.cfg.return_apron_yaw_tol_rad
                 and abs(snap.rear_heading_rad) <= self.cfg.return_apron_yaw_tol_rad
             )
-            if x_err <= 0.08 and aligned_now:
-                if snap.root_x_m <= self.cfg.return_apron_x_m + 0.25:
+            if x_err <= 0.36 and aligned_now:
+                if snap.root_x_m <= self.cfg.return_apron_x_m + 0.05:
                     self._return_substage = "settle_at_apron"
                 else:
                     self._return_substage = "straight_back_to_apron"
@@ -916,22 +1016,28 @@ class WideYardV7VCyclePlanner:
                 self._return_still_steps = 0
                 return self._step_return_to_apron(snap, stage_elapsed_s)
 
-            if snap.root_x_m >= 0.80:
+            # Stop strictly west of x = -0.60 m (bucket stays > 1.0 m clear of the concrete
+            # bay entrance walls at x = +5.40 m at ANY yaw angle!) and also back out immediately
+            # if bay clearance ever dips.
+            if snap.root_x_m >= -0.60 or snap.bay_wall_clearance_m <= 0.30:
                 self._return_substage = "straight_back_to_apron"
                 self._return_substage_step = 0
                 return self._step_return_to_apron(snap, stage_elapsed_s)
 
-            wheel_cmd = (
-                self.cfg.return_forward_crawl_wheel
-                if (x_err < 1.20 and aligned_now) or abs(hdg_err) > 0.45
-                else self.cfg.return_forward_fast_wheel
+            if x_err < 0.90 and aligned_now:
+                wheel_cmd = 0.45
+            elif (x_err < 1.60 and aligned_now) or abs(hdg_err) > 0.45:
+                wheel_cmd = self.cfg.return_forward_crawl_wheel
+            else:
+                wheel_cmd = self.cfg.return_forward_fast_wheel
+            return self._smooth_cmd(
+                snap, wheel_cmd, steer_cmd, align_boom, bucket_t, empty_bucket_mode=True
             )
-            return self._smooth_cmd(snap, wheel_cmd, steer_cmd, align_boom, bucket_t)
 
         if self._return_substage == "straight_back_to_apron":
-            # 5c) Reverse pure-pursuit along y=0 back to x = -3.10 m.
+            # 5c) Reverse pure-pursuit along y=0 back to x = -3.10 m with gentle braking lead.
             x_err = snap.root_x_m - self.cfg.return_apron_x_m
-            if x_err <= 0.08:
+            if x_err <= 0.20:
                 aligned_ok = (
                     abs(snap.root_y_m) <= self.cfg.return_apron_y_tol_m
                     and abs(snap.front_heading_rad) <= self.cfg.return_apron_yaw_tol_rad
@@ -949,8 +1055,10 @@ class WideYardV7VCyclePlanner:
             des_rear_yaw = math.atan2(snap.root_y_m, 4.00)
             yaw_err = _wrap_angle(des_rear_yaw - snap.rear_heading_rad)
             steer_cmd = _clamp(-1.90 * yaw_err, -0.42, 0.42)
-            wheel_cmd = -0.85 if x_err < 1.20 else -1.90
-            return self._smooth_cmd(snap, wheel_cmd, steer_cmd, boom_t, bucket_t)
+            wheel_cmd = -0.45 if x_err < 0.85 else (-0.95 if x_err < 1.80 else -1.90)
+            return self._smooth_cmd(
+                snap, wheel_cmd, steer_cmd, boom_t, bucket_t, empty_bucket_mode=True
+            )
 
         # Substage: settle_at_apron (stop wheels, unwind steer, verify exact V7 scoop-ready posture).
         ready_pose = (
@@ -968,16 +1076,8 @@ class WideYardV7VCyclePlanner:
                     f"yaw={math.degrees(snap.front_heading_rad):.1f}deg)"
                 ),
             )
-            # Return a clean stationary hold command (NOT None, which signals terminal done!)
-            # so the next loop iteration enters Cycle K+1 EXECUTE_SCOOP cleanly!
-            cmd = self._smooth_cmd(snap, 0.0, 0.0, boom_t, bucket_t)
-            cmd = V7PhysicalCommand(0.0, cmd.steer_rad, cmd.boom_rad, cmd.bucket_rad, False)
-            self._prev_cmd = cmd
-            return cmd
-        cmd = self._smooth_cmd(snap, 0.0, 0.0, boom_t, bucket_t)
-        cmd = V7PhysicalCommand(0.0, cmd.steer_rad, cmd.boom_rad, cmd.bucket_rad, False)
-        self._prev_cmd = cmd
-        return cmd
+            return self._smooth_cmd(snap, 0.0, 0.0, boom_t, bucket_t, empty_bucket_mode=True)
+        return self._smooth_cmd(snap, 0.0, 0.0, boom_t, bucket_t, empty_bucket_mode=True)
 
 
 __all__ = [

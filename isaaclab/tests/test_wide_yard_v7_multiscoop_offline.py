@@ -309,9 +309,16 @@ class TestWideYardV7MultiScoopOffline(unittest.TestCase):
             self.assertEqual(
                 planner.stage,
                 V7VCycleStage.COMPLETE,
-                f"Planner failed (turn_gain={turn_gain}): {planner.failure_reason}",
+                f"Planner failed (turn_gain={turn_gain}): {planner.failure_reason} history={planner.stage_history}",
             )
             self.assertEqual(len(planner.cycle_records), 3)
+            # Zero premature resquare jitter events on all normal lanes!
+            for rec in planner.cycle_records:
+                self.assertEqual(
+                    int(rec["haul_resquare_count"]),
+                    0,
+                    f"Unexpected resquare jitter on turn_gain={turn_gain} cycle {rec['cycle']}: {planner.stage_history}",
+                )
             verdict = evaluate_v7_multiscoop_episode(
                 cycle_records=planner.cycle_records,
                 safety_flags=planner.safety_flags,
@@ -321,7 +328,7 @@ class TestWideYardV7MultiScoopOffline(unittest.TestCase):
             )
             self.assertTrue(verdict["passed"], f"Contract failed (turn_gain={turn_gain}): {verdict['reasons']}")
             self.assertGreater(verdict["total_delivered_mass_kg"], 1400.0)
-            self.assertGreater(min_hopper_clr, 0.15)
+            self.assertGreater(min_hopper_clr, 0.30)
 
     def test_haul_recovers_from_far_west_shallow_apex(self) -> None:
         """Regression test for twin_peak far-left exit at (-8.47, 1.92, yaw=-45.3 deg)."""
@@ -397,6 +404,26 @@ class TestWideYardV7MultiScoopOffline(unittest.TestCase):
         self.assertTrue(bool(np.isfinite(act2).all()))
         self.assertLess(teacher.target_y_m, -1.5)
         self.assertLessEqual(abs(teacher.target_y_m), 2.45 + 1e-6)
+
+    def test_quarry_bucket_upgrade_preserves_width_and_convex_plates(self) -> None:
+        from wheel_loader_task.wide_yard_v7_assets import (
+            build_extruded_xz_prism,
+            v7_quarry_bucket_plate_specs,
+        )
+
+        specs = v7_quarry_bucket_plate_specs()
+        self.assertEqual(len(specs), 5)
+        for name, cfg in specs.items():
+            y0, y1 = cfg["y_bounds"]
+            mesh = build_extruded_xz_prism(cfg["xz"], y0, y1, name=name)
+            self.assertGreater(mesh.volume_m3(), 0.01, name)
+            lo, hi = mesh.bounding_box()
+            # Strictly preserves 2.80 m outer width and cutting lip reach <= 2.21 m!
+            self.assertGreaterEqual(lo[1], -1.4001, name)
+            self.assertLessEqual(hi[1], 1.4001, name)
+            self.assertLessEqual(hi[0], 2.215, name)
+            # Never protrudes below bucket floor underside (-0.45 m).
+            self.assertGreaterEqual(lo[2], -0.45, name)
 
 
 if __name__ == "__main__":

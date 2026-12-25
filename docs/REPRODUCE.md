@@ -489,7 +489,7 @@ cd ~/manip_research/wheel_loader_ros2_gazebo
 sha256sum -c wheel_loader_v7_w4_multiscoop_robust_bundle.tar.gz.sha256
 tar -xzf wheel_loader_v7_w4_multiscoop_robust_bundle.tar.gz
 
-# 1) 全部 V7 W1-W4 离线单测（纯 CPU，目标：5+5+4+6+4 = 24/24 全部通过）
+# 1) 全部 V7 W1-W4.1 离线单测（纯 CPU，目标：5+5+4+7+4 = 25/25 全部通过，含矿岩实心铲斗与零抖动 V 形闭环）
 cd isaaclab
 ../../IsaacLab/env_isaaclab/bin/python tests/test_wide_yard_v7_offline.py
 ../../IsaacLab/env_isaaclab/bin/python tests/test_wide_yard_v7_rl_offline.py
@@ -497,8 +497,10 @@ cd isaaclab
 ../../IsaacLab/env_isaaclab/bin/python tests/test_wide_yard_v7_multiscoop_offline.py
 ../../IsaacLab/env_isaaclab/bin/python tests/test_wide_yard_v7_stress_offline.py
 
-# 2) 免重训复现 W4 6 工况 × 3 铲连续短 V 形转运闭环（目标：18/18 完赛，均 1,168.5 kg，100% 零擦墙）
-SOCK=/tmp/repro_v7_w4_ms.sock
+# 2) 免重训复现 W4.1 矿岩实心铲斗 + 沉稳零抖动 6 工况 × 3 铲闭环
+#    目标：18/18 完赛，均 1,531.8 kg (63.4%)，单铲均撒落 2.74 kg (-96.3%)，100% 零擦墙
+#    （加 --legacy-bucket 可切换回原版 W4 铲斗复现 1,168.5 kg 基线）
+SOCK=/tmp/wheel_loader_v7_act_repro_ms.sock
 rm -f "$SOCK"
 ../../env_act/bin/python scripts/serve_wide_yard_v7_act.py \
   --training-report logs/v7_w4_train/v7_w4_multiscoop_act/training_report.json \
@@ -506,12 +508,13 @@ rm -f "$SOCK"
 SPID=$!
 sleep 3
 ../../IsaacLab/env_isaaclab/bin/python scripts/eval_wide_yard_v7_multiscoop.py \
-  --socket "$SOCK" --particles 1600 --cycles 3 --smooth-hydraulics \
+  --socket "$SOCK" --particles 1600 --cycles 3 --smooth-hydraulics --quarry-bucket \
   --output-json /tmp/repro_v7_w4_ms_1600.json
 wait "$SPID"
 
-# 3) 免重训复现 W4 2,000 颗（3.08 t）零样本 3 铲清运（目标：3/3 = 100%，均 1,548.6 kg / 51.3%）
-SOCK=/tmp/repro_v7_w4_ms2k.sock
+# 3) 免重训复现 W4.1 2,000 颗（3.02 t）零样本 3 铲清运 + 1.0x 实速录屏（--render-stride 1）
+#    目标：9/9 完赛，均 2,065.2 kg (68.4%)，高陡 84.8% / 居中 76.2%，单铲均撒落 9.36 kg (-94.0%)
+SOCK=/tmp/wheel_loader_v7_act_repro_ms2k.sock
 rm -f "$SOCK"
 ../../env_act/bin/python scripts/serve_wide_yard_v7_act.py \
   --training-report logs/v7_w4_train/v7_w4_multiscoop_act/training_report.json \
@@ -519,8 +522,9 @@ rm -f "$SOCK"
 SPID=$!
 sleep 3
 ../../IsaacLab/env_isaaclab/bin/python scripts/eval_wide_yard_v7_multiscoop.py \
-  --socket "$SOCK" --particles 2000 --cycles 3 --smooth-hydraulics \
+  --socket "$SOCK" --particles 2000 --cycles 3 --smooth-hydraulics --quarry-bucket \
   --modes center_mound tall_steep twin_peak_residual \
+  --render-dir /tmp/repro_v7_w4_1x_media --render-fps 10 --render-stride 1 \
   --output-json /tmp/repro_v7_w4_ms_2000.json
 wait "$SPID"
 

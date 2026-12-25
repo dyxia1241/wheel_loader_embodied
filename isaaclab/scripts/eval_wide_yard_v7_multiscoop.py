@@ -53,10 +53,12 @@ def _parse_args() -> argparse.Namespace:
     parser.add_argument("--local-scoop-budget-s", type=float, default=22.0)
     parser.add_argument("--smooth-hydraulics", action="store_true", default=True)
     parser.add_argument("--unfiltered-hydraulics", dest="smooth_hydraulics", action="store_false")
+    parser.add_argument("--quarry-bucket", action="store_true", default=True)
+    parser.add_argument("--legacy-bucket", dest="quarry_bucket", action="store_false")
     parser.add_argument("--reset-flush-frames", type=int, default=16)
     parser.add_argument("--render-dir", type=Path, default=None)
     parser.add_argument("--render-fps", type=int, default=10)
-    parser.add_argument("--render-stride", type=int, default=2, help="Capture every Nth 10 Hz step for smooth 2x/1x MP4.")
+    parser.add_argument("--render-stride", type=int, default=1, help="Capture every Nth 10 Hz step (1 = true 1.0x real-time).")
     parser.add_argument("--shutdown-server", action="store_true", default=True)
     parser.add_argument("--keep-server", dest="shutdown_server", action="store_false")
     AppLauncher.add_app_launcher_args(parser)
@@ -352,15 +354,15 @@ def main() -> None:
         env_spacing=34.0,
         replicate_physics=True,
         clone_in_fabric=True,
+        use_quarry_spill_guard_bucket=bool(args.quarry_bucket),
     )
-    # Apply smooth quarry hydraulic actuator velocity limits on the isolated V7 W4 scene copy.
-    # Boom: smooth 0.30 rad/s for weighty quarry lift & pre-lift; bucket: 0.65 rad/s hardware
-    # cap while 120 Hz interpolated slew limits enforce 0.36 rad/s during scooping and brisk
-    # 0.65 rad/s during hopper dumping!
+    # Apply calm quarry hydraulic actuator velocity limits on the isolated V7 W4 scene copy.
     scene_cfg.loader.actuators["boom"].joint_velocity_limit = (
-        0.30 if args.smooth_hydraulics else 0.40
+        0.28 if args.smooth_hydraulics else 0.40
     )
-    scene_cfg.loader.actuators["bucket"].joint_velocity_limit = 0.85
+    scene_cfg.loader.actuators["bucket"].joint_velocity_limit = (
+        0.60 if args.smooth_hydraulics else 0.85
+    )
     if args.render_dir is not None:
         scene_cfg.overview_camera = _make_overview_camera()
 
@@ -616,6 +618,10 @@ def main() -> None:
                     target_cycles=int(args.cycles),
                     episode_budget_s=float(args.episode_budget_s),
                     local_scoop_budget_s=float(args.local_scoop_budget_s),
+                    dump_bucket_open_rad=1.82 if args.quarry_bucket else 1.30,
+                    dump_bucket_shake_rad=1.55 if args.quarry_bucket else 1.05,
+                    dump_pour_boom_rad=0.64 if args.quarry_bucket else 0.52,
+                    bucket_bounds=(-0.88, 1.86) if args.quarry_bucket else (-0.88, 1.30),
                 )
                 planner = WideYardV7VCyclePlanner(cfg=planner_cfg, contract=contract)
                 odom = V7EntryLocalOdomTracker()
@@ -817,6 +823,7 @@ def main() -> None:
                     "particles": int(args.particles),
                     "target_cycles": int(args.cycles),
                     "smooth_hydraulics": bool(args.smooth_hydraulics),
+                    "quarry_bucket": bool(args.quarry_bucket),
                     "stage": planner.stage.value,
                     "failure_reason": planner.failure_reason,
                     "safety_flags": dict(planner.safety_flags),
@@ -830,11 +837,14 @@ def main() -> None:
                     "video_path": str(mp4_path) if mp4_path is not None else None,
                 }
                 scenario_reports.append(ep_report)
+                ep_spill_kg = sum(float(r.get("transit_spilled_mass_kg", 0.0)) for r in planner.cycle_records)
+                ep_resq = sum(int(r.get("haul_resquare_count", 0)) for r in planner.cycle_records)
                 print(
                     f"[SCENARIO DONE {mode_name:18s}] passed={verdict['passed']} "
                     f"cycles={verdict['completed_cycles']}/{args.cycles} "
                     f"delivered={verdict['total_delivered_mass_kg']:.1f}kg "
                     f"({verdict['clearing_ratio']*100:.1f}%) "
+                    f"transit_spill={ep_spill_kg:.1f}kg resquare={ep_resq} "
                     f"wall_clr={verdict['min_bay_wall_clearance_m']:+.2f}m "
                     f"high_flung={verdict['total_high_flung_rock_steps']} "
                     f"sim_t={verdict['elapsed_s']:.1f}s wall={ep_report['wall_seconds']:.1f}s "
@@ -854,6 +864,13 @@ def main() -> None:
     n_passed = sum(1 for r in scenario_reports if r["evaluation"]["passed"])
     total_cycles_completed = sum(int(r["evaluation"]["completed_cycles"]) for r in scenario_reports)
     total_cycles_target = int(args.cycles) * len(scenario_reports)
+    all_cycle_recs = [c for r in scenario_reports for c in r.get("cycle_records", [])]
+    mean_transit_spill = (
+        round(float(np.mean([float(c.get("transit_spilled_mass_kg", 0.0)) for c in all_cycle_recs])), 2)
+        if all_cycle_recs
+        else 0.0
+    )
+    total_resquare = sum(int(c.get("haul_resquare_count", 0)) for c in all_cycle_recs)
     summary = {
         "schema": "wheel_loader_wide_yard_v7_multiscoop_suite_v1",
         "policy_label": policy_label,
@@ -862,6 +879,7 @@ def main() -> None:
         "contract_sha256": contract.sha256(),
         "contract": contract.to_dict(),
         "smooth_hydraulics": bool(args.smooth_hydraulics),
+        "quarry_bucket": bool(args.quarry_bucket),
         "hydraulic_config": hyd_cfg.to_dict(),
         "particles": int(args.particles),
         "pile_seed": int(args.pile_seed),
@@ -876,6 +894,8 @@ def main() -> None:
         "mean_clearing_ratio": round(
             float(np.mean([r["evaluation"]["clearing_ratio"] for r in scenario_reports])), 4
         ),
+        "mean_cycle_transit_spilled_mass_kg": mean_transit_spill,
+        "total_haul_resquare_events": int(total_resquare),
         "mean_high_flung_rock_steps": round(
             float(np.mean([r["evaluation"]["total_high_flung_rock_steps"] for r in scenario_reports])), 2
         ),

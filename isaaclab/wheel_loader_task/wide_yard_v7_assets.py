@@ -26,6 +26,14 @@ WIDE_YARD_V7_GENERATED_ROOT = (
 )
 
 WIDE_YARD_V7_ASSET_SCHEMA = "wide-yard-v7-fractured-gravel-v2|3-rock-variants|0.138-0.170m"
+WIDE_YARD_V7_QUARRY_LOADER_SCHEMA = (
+    "wide-yard-v7-quarry-bucket-loader-v2"
+    "|solid-angled-spill-guard-z0.65m"
+    "|solid-upper-side-cheeks"
+    "|solid-front-cutter-cheeks"
+    "|dump-limit-110deg"
+    "|width-2.80m-invariant"
+)
 
 
 @dataclass(frozen=True)
@@ -337,3 +345,190 @@ def ensure_v7_gravel_assets(*, force: bool = False) -> dict[str, Path]:
         encoding="utf-8",
     )
     return paths
+
+
+def build_extruded_xz_prism(
+    xz_polygon_ccw: tuple[tuple[float, float], ...],
+    y_min: float,
+    y_max: float,
+    *,
+    name: str,
+) -> ConvexMeshData:
+    """Extrude a strictly convex CCW (x, z) polygon along Y into an outward-oriented prism."""
+    n = len(xz_polygon_ccw)
+    if n < 3 or y_max <= y_min:
+        raise ValueError(f"Invalid extruded prism spec: n={n}, y=[{y_min}, {y_max}]")
+
+    # Verify strict CCW convexity in (x, z) so PhysX convexHull matches exact geometry.
+    for i in range(n):
+        x0, z0 = xz_polygon_ccw[i]
+        x1, z1 = xz_polygon_ccw[(i + 1) % n]
+        x2, z2 = xz_polygon_ccw[(i + 2) % n]
+        cross = (x1 - x0) * (z2 - z1) - (z1 - z0) * (x2 - x1)
+        if cross <= 1.0e-7:
+            raise ValueError(
+                f"Polygon {name!r} is not strictly convex CCW at vertex {i}: cross={cross}"
+            )
+
+    verts: list[tuple[float, float, float]] = []
+    for x, z in xz_polygon_ccw:
+        verts.append((float(x), float(y_min), float(z)))
+    for x, z in xz_polygon_ccw:
+        verts.append((float(x), float(y_max), float(z)))
+
+    faces: list[tuple[int, ...]] = [
+        tuple(range(n)),  # -Y cap (outward normal -Y for CCW in x-z)
+        tuple(n + i for i in reversed(range(n))),  # +Y cap (outward normal +Y)
+    ]
+    for i in range(n):
+        j = (i + 1) % n
+        faces.append((i, n + i, n + j, j))
+
+    return ConvexMeshData(name=name, vertices=tuple(verts), faces=tuple(faces))
+
+
+def v7_quarry_bucket_plate_specs() -> dict[str, dict]:
+    """Isolated V7 quarry rock-bucket retention upgrades (zero V6 edits, 2.80 m width invariant).
+
+    Replaces the V6 loader's visual-only phantom top spill guard and front side shrouds with
+    solid forged-steel `convexHull` retention plates so heaped 600-1000 kg gravel loads stay
+    cleanly retained during reverse turns and hauling without obstructing scooping or dumping:
+    - `v7_quarry_spill_guard`: angled upper back rock canopy (z=0.30..0.65 m, canted +24 deg
+      forward) stands nearly vertical (+66..78 deg) during -48 deg carry yet leaves the +43 deg
+      dump path completely unobstructed.
+    - `v7_quarry_side_upper_{l,r}`: closes the triangular upper side gaps alongside the spill guard
+      while maintaining exact y in [-1.40, +1.40] m outer width.
+    - `v7_quarry_front_cheek_{l,r}`: tapered solid side-cutter cheeks seated flush above the
+      1.8 cm thin cutting wedge (never protruding below the cutting underside).
+    """
+    spill_xz = ((0.02, 0.30), (0.16, 0.30), (0.31, 0.64), (0.20, 0.64))
+    upper_side_xz = ((0.02, 0.30), (1.50, 0.30), (1.50, 0.44), (0.31, 0.64), (0.20, 0.64))
+    front_cheek_xz = ((1.46, -0.42), (2.21, -0.04), (2.21, 0.16), (1.46, 0.44))
+    return {
+        "v7_quarry_spill_guard": {
+            "xz": spill_xz,
+            "y_bounds": (-1.40, 1.40),
+            "material": "/wheel_loader/Materials/bucket_steel",
+        },
+        "v7_quarry_side_upper_l": {
+            "xz": upper_side_xz,
+            "y_bounds": (1.28, 1.40),
+            "material": "/wheel_loader/Materials/bucket_steel",
+        },
+        "v7_quarry_side_upper_r": {
+            "xz": upper_side_xz,
+            "y_bounds": (-1.40, -1.28),
+            "material": "/wheel_loader/Materials/bucket_steel",
+        },
+        "v7_quarry_front_cheek_l": {
+            "xz": front_cheek_xz,
+            "y_bounds": (1.28, 1.40),
+            "material": "/wheel_loader/Materials/bucket_steel",
+        },
+        "v7_quarry_front_cheek_r": {
+            "xz": front_cheek_xz,
+            "y_bounds": (-1.40, -1.28),
+            "material": "/wheel_loader/Materials/bucket_steel",
+        },
+    }
+
+
+def quarry_loader_digest() -> str:
+    h = hashlib.sha256(WIDE_YARD_V7_QUARRY_LOADER_SCHEMA.encode("utf-8"))
+    h.update(v6_paths.asset_digest().encode("utf-8"))
+    h.update(
+        json.dumps(v7_quarry_bucket_plate_specs(), sort_keys=True, separators=(",", ":")).encode(
+            "utf-8"
+        )
+    )
+    return h.hexdigest()[:16]
+
+
+def v7_quarry_loader_usd_path() -> Path:
+    return (
+        WIDE_YARD_V7_GENERATED_ROOT
+        / f"loader_{quarry_loader_digest()}"
+        / "wheel_loader_v7_quarry_bucket"
+        / "wheel_loader_v7_quarry_bucket.usda"
+    )
+
+
+def ensure_v7_quarry_loader_asset(*, force: bool = False) -> Path:
+    """Build isolated V7 quarry rock-bucket loader USD by cloning V6 read-only (pure CPU, <1 s)."""
+    dst_usda = v7_quarry_loader_usd_path()
+    out_dir = dst_usda.parent
+    manifest_path = out_dir.parent / "loader_manifest.json"
+    if not force and dst_usda.is_file() and manifest_path.is_file():
+        return dst_usda
+
+    src_usda = v6_paths.require_two_scoop_loader_asset()
+    src_dir = src_usda.parent
+    if out_dir.parent.exists():
+        shutil.rmtree(out_dir.parent)
+    out_dir.parent.mkdir(parents=True, exist_ok=True)
+    shutil.copytree(src_dir, out_dir)
+
+    copied_usda = out_dir / src_usda.name
+    copied_usda.rename(dst_usda)
+
+    stage = Usd.Stage.Open(str(dst_usda))
+    if stage is None:
+        raise RuntimeError(f"Failed to open V7 quarry loader USD: {dst_usda}")
+    buckets = [p for p in stage.Traverse() if p.GetName() == "bucket_link"]
+    if len(buckets) != 1:
+        raise RuntimeError(f"Expected 1 bucket_link prim in {dst_usda}, found {len(buckets)}")
+    bucket = buckets[0]
+    bp = bucket.GetPath()
+
+    # Deactivate V6 visual-only phantom spill guard & cheek shrouds (now replaced by solid plates).
+    for phantom_name in (
+        "vis_spill_guard_top",
+        "vis_spill_rib_0",
+        "vis_spill_rib_1",
+        "vis_spill_rib_2",
+        "vis_spill_rib_3",
+        "vis_spill_rib_4",
+        "vis_spill_rib_5",
+        "vis_cheek_shroud_l",
+        "vis_cheek_shroud_r",
+    ):
+        prim = stage.GetPrimAtPath(bp.AppendChild(phantom_name))
+        if prim.IsValid() and not prim.HasAPI(UsdPhysics.CollisionAPI):
+            prim.SetActive(False)
+
+    specs = v7_quarry_bucket_plate_specs()
+    for name, cfg in specs.items():
+        y0, y1 = cfg["y_bounds"]
+        prism = build_extruded_xz_prism(cfg["xz"], y0, y1, name=name)
+        _define_usd_mesh(
+            stage,
+            bp.AppendChild(name),
+            prism,
+            collision=True,
+            material_path=cfg["material"],
+        )
+
+    # Upgrade bucket_tilt_joint upper dump limit from 74.5 deg (1.30 rad) to 110.0 deg
+    # (1.92 rad, matching real Cat 980 / Volvo L220 full-lift Z-bar dump angle) so the
+    # +31.5 deg thin cutting wedge tilts past -35 deg below horizontal and empties 100%
+    # of rock smoothly without boom-drop jerks or violent bucket shaking!
+    tilt_joint = stage.GetPrimAtPath("/wheel_loader/Physics/bucket_tilt_joint")
+    if tilt_joint.IsValid():
+        tilt_joint.GetAttribute("physics:upperLimit").Set(110.0)
+
+    stage.GetRootLayer().Save()
+    manifest_path.write_text(
+        json.dumps(
+            {
+                "schema": WIDE_YARD_V7_QUARRY_LOADER_SCHEMA,
+                "digest": quarry_loader_digest(),
+                "source_v6_digest": v6_paths.asset_digest(),
+                "plates": specs,
+            },
+            indent=2,
+            sort_keys=True,
+        )
+        + "\n",
+        encoding="utf-8",
+    )
+    return dst_usda

@@ -37,7 +37,11 @@ from .wheel_loader_granular_multicycle_scene_cfg import (
     GRANULAR_WHEEL_LOADER_CFG,
     GRANULAR_YARD_MATERIAL,
 )
-from .wide_yard_v7_assets import GRAVEL_VARIANTS, ensure_v7_gravel_assets
+from .wide_yard_v7_assets import (
+    GRAVEL_VARIANTS,
+    ensure_v7_gravel_assets,
+    ensure_v7_quarry_loader_asset,
+)
 from .wide_yard_v7_layout import (
     BAY_BACK_X_M,
     BAY_FRONT_X_M,
@@ -202,9 +206,14 @@ def build_wide_yard_v7_scene_cfg(
     env_spacing: float = 34.0,
     replicate_physics: bool = True,
     clone_in_fabric: bool = True,
+    use_quarry_spill_guard_bucket: bool = False,
 ) -> WideYardV7SceneCfg:
     """Construct a complete V7 wide-yard InteractiveSceneCfg ready for SimulationContext."""
-    loader_usd = require_two_scoop_loader_asset()
+    loader_usd = (
+        ensure_v7_quarry_loader_asset()
+        if use_quarry_spill_guard_bucket
+        else require_two_scoop_loader_asset()
+    )
     loader_cfg = deepcopy(GRANULAR_WHEEL_LOADER_CFG)
     loader_cfg.spawn.usd_path = str(loader_usd)
     loader_cfg.init_state.pos = LOADER_DEFAULT_SPAWN_POS
