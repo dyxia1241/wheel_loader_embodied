@@ -558,3 +558,81 @@ cd ~/manip_research/wheel_loader_ros2_gazebo/isaaclab
   --steps 7000 --batch-size 24 --aug-vision-wide --aug-odom \
   --output-dir logs/v7_w4_train_repro/v7_w4_multiscoop_act
 ```
+
+---
+
+## 10. 复现 V7 W4.2 矿岩实心铲斗 4 铲深度清仓（免重训及从零重训）
+
+### A. 恢复 W4.2 预训练权重与 214 集 4 铲示教包（免重训直接复现）
+
+```bash
+cd ~/manip_research/wheel_loader_ros2_gazebo
+../env_act/bin/hf download dyxia1241/wheel-loader-embodied-stage2d \
+  wheel_loader_v7_w4_2_quarry_4cyc_bundle.tar.gz \
+  wheel_loader_v7_w4_2_quarry_4cyc_bundle.tar.gz.sha256 \
+  --repo-type dataset --local-dir .
+sha256sum -c wheel_loader_v7_w4_2_quarry_4cyc_bundle.tar.gz.sha256
+tar -xzf wheel_loader_v7_w4_2_quarry_4cyc_bundle.tar.gz
+
+cd isaaclab
+
+# 1) 复现 2,000 颗（3.02 t）× 3 展示工况 × 4 铲清仓 + 1.0x 实速录屏
+#    目标：12/12 完赛，均 2,399.8 kg (79.5%)，居中/高陡双 87.8%，双峰 62.9%，均撒落 0.54 kg (11/12 零撒落)
+SOCK=/tmp/wheel_loader_v7_act_repro_w42_2k.sock
+rm -f "$SOCK"
+../../env_act/bin/python scripts/serve_wide_yard_v7_act.py \
+  --training-report logs/v7_w4_train/v7_w4_quarry_4cyc_act/training_report.json \
+  --socket "$SOCK" --report /tmp/repro_w42_2k_srv.json --threads 4 &
+SPID=$!
+sleep 3
+../../IsaacLab/env_isaaclab/bin/python scripts/eval_wide_yard_v7_multiscoop.py \
+  --socket "$SOCK" --particles 2000 --cycles 4 --episode-budget-s 380 \
+  --modes center_mound tall_steep twin_peak_residual \
+  --smooth-hydraulics --quarry-bucket \
+  --render-dir /tmp/repro_w42_1x_media --render-fps 10 --render-stride 1 \
+  --output-json /tmp/repro_w42_2000_4cyc.json
+wait "$SPID"
+
+# 2) 复现 1,600 颗（2.42 t）× 6 工况 × 4 铲清仓
+#    目标：24/24 完赛，均 1,759.2 kg (72.8%)，居中 89.2% / 高陡 88.0% / 双峰 58.0%，24/24 全程 0.00 kg 撒落
+SOCK=/tmp/wheel_loader_v7_act_repro_w42_16.sock
+rm -f "$SOCK"
+../../env_act/bin/python scripts/serve_wide_yard_v7_act.py \
+  --training-report logs/v7_w4_train/v7_w4_quarry_4cyc_act/training_report.json \
+  --socket "$SOCK" --report /tmp/repro_w42_16_srv.json --threads 4 &
+SPID=$!
+sleep 3
+../../IsaacLab/env_isaaclab/bin/python scripts/eval_wide_yard_v7_multiscoop.py \
+  --socket "$SOCK" --particles 1600 --cycles 4 --episode-budget-s 380 \
+  --smooth-hydraulics --quarry-bucket \
+  --output-json /tmp/repro_w42_1600_4cyc.json
+wait "$SPID"
+```
+
+### B. 从零重采 10 种子 4 铲矿岩示教并重训 W4.2 纯视觉 ACT
+
+```bash
+cd ~/manip_research/wheel_loader_ros2_gazebo/isaaclab
+
+# 1) 快速物理采数（--quarry-bucket --fast-cycle-reset）：1,600 颗 6 种子 + 2,000 颗 4 种子（共约 40 分钟）
+../../IsaacLab/env_isaaclab/bin/python scripts/collect_wide_yard_v7_multiscoop_demos.py \
+  --teacher-mode heightmap_expert --output-dir logs/v7_w4_demos_quarry_4cyc_1600_repro \
+  --particles 1600 --cycles 4 --pile-bank-seeds 2021 2022 2023 2024 2025 2026 \
+  --quarry-bucket --fast-cycle-reset --physics-dr --pile-xy-jitter \
+  --min-cycle1-mass-kg 240 --min-residual-mass-kg 110 --min-wall-clearance-m -0.01
+
+../../IsaacLab/env_isaaclab/bin/python scripts/collect_wide_yard_v7_multiscoop_demos.py \
+  --teacher-mode heightmap_expert --output-dir logs/v7_w4_demos_quarry_4cyc_2000_repro \
+  --particles 2000 --cycles 4 --pile-bank-seeds 2031 2032 2033 2034 \
+  --quarry-bucket --fast-cycle-reset --physics-dr --pile-xy-jitter \
+  --min-cycle1-mass-kg 260 --min-residual-mass-kg 120 --min-wall-clearance-m -0.01
+
+# 2) 合并后在 env_act 训练 10,000 步（约 8 分钟，目标 test_mae ~ 0.029）
+../../env_act/bin/python scripts/train_wide_yard_v7_act.py \
+  --dataset-dir logs/v7_w4_demos_quarry_4cyc \
+  --mode rgb_and_robot_state --arm-label v7_w4_quarry_4cyc_act \
+  --chunk-size 15 --n-action-steps 5 --use-vae \
+  --steps 10000 --batch-size 24 --val-every 500 --val-pile-seeds 1 --test-pile-seeds 1 \
+  --aug-vision-wide --aug-odom \
+  --output-dir logs/v7_w4_train_repro/v7_w4_quarry_4cyc_act
+```

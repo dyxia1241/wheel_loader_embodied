@@ -405,6 +405,19 @@ class TestWideYardV7MultiScoopOffline(unittest.TestCase):
         self.assertLess(teacher.target_y_m, -1.5)
         self.assertLessEqual(abs(teacher.target_y_m), 2.45 + 1e-6)
 
+        # Verify W4.2 quarry deep-clearing preset sweeps U-rim wings up to +/-2.58 m safely.
+        from wheel_loader_task.wide_yard_v7_heightmap_teacher import V7_QUARRY_CLEARING_TEACHER_CFG
+
+        q_teacher = WideYardV7HeightmapMultiScoopTeacher(cfg=V7_QUARRY_CLEARING_TEACHER_CFG)
+        act_q = q_teacher.act_normalized(
+            rock_pos_local=rocks_c2, rock_masses_kg=masses, contained_mask=empty,
+            contained_mass_kg=0.0, root_x=-3.1, root_y=0.0, front_yaw=0.0,
+            lip_x=3.8, lip_y=0.0, boom_rad=-0.10, bucket_rad=0.45, bay_wall_clearance_m=2.0,
+        )
+        self.assertEqual(act_q.shape, (4,))
+        self.assertLess(q_teacher.target_y_m, -1.5)
+        self.assertLessEqual(abs(q_teacher.target_y_m), 2.58 + 1e-6)
+
     def test_quarry_bucket_upgrade_preserves_width_and_convex_plates(self) -> None:
         from wheel_loader_task.wide_yard_v7_assets import (
             build_extruded_xz_prism,

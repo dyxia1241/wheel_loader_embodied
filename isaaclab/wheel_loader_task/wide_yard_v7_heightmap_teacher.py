@@ -57,6 +57,8 @@ class V7HeightmapTeacherConfig:
     max_lip_x_m: float = 10.92
     target_fill_mass_kg: float = 640.0
     residual_fill_mass_kg: float = 460.0
+    residual_deep_reach_min_x_m: float = 9.85
+    max_approach_steps: int = 52
     max_fill_steps: int = 56
     max_curl_steps: int = 28
 
@@ -74,6 +76,38 @@ class V7HeightmapTeacherConfig:
     seal_bucket_rad: float = -0.78
     carry_boom_rad: float = 0.40
     carry_bucket_rad: float = -0.76
+
+
+# W4.2 Quarry Rock-Bucket 4-Cycle Near-Complete Clearing Teacher Preset:
+# Exploits the solid quarry bucket's ~1,000+ kg retention, sweeps wider (+/-2.58 m -> +22 cm
+# wall clearance) and deeper (lip_x <= 11.14 m -> +26 cm back-wall clearance) through U-shaped
+# residual wings and back-wall strips, while running calmer quarry speeds for minimal rock flight
+# and seamless low-CG carry handoff (carry_boom=0.30, carry_bucket=-0.68 -> world pitch -56 deg).
+V7_QUARRY_CLEARING_TEACHER_CFG = V7HeightmapTeacherConfig(
+    max_abs_lane_y_m=2.56,
+    swath_half_width_m=1.34,
+    lane_candidates=29,
+    left_tiebreak_kg=18.0,
+    max_lip_x_m=11.06,
+    target_fill_mass_kg=940.0,
+    residual_fill_mass_kg=760.0,
+    residual_deep_reach_min_x_m=10.95,
+    max_approach_steps=68,
+    max_fill_steps=62,
+    max_curl_steps=28,
+    approach_wheel_rad_s=2.65,
+    fill_wheel_fast_rad_s=2.05,
+    fill_wheel_slow_rad_s=1.35,
+    curl_crowd_wheel_rad_s=0.42,
+    retract_wheel_rad_s=-1.95,
+    retract_stop_root_x_m=2.50,
+    approach_boom_rad=-0.135,
+    approach_bucket_rad=0.46,
+    seal_boom_rad=0.08,
+    seal_bucket_rad=-0.78,
+    carry_boom_rad=0.30,
+    carry_bucket_rad=-0.68,
+)
 
 
 class WideYardV7HeightmapMultiScoopTeacher:
@@ -95,6 +129,8 @@ class WideYardV7HeightmapMultiScoopTeacher:
         self.fill_goal_kg: float = self.cfg.target_fill_mass_kg
         self.peak_fill_mass_kg: float = 0.0
         self.stagnant_fill_steps: int = 0
+        self.max_fill_lip_x_m: float = 0.0
+        self.lip_stall_steps: int = 0
 
     def _select_lane_target(
         self,
@@ -190,21 +226,23 @@ class WideYardV7HeightmapMultiScoopTeacher:
         """Smooth S-curve pure-pursuit onto lane `y = target_y` with active wall-safety guard."""
         y_err = float(target_y) - float(lip_y)
         # Shorter lookahead before entering the bay to carve brisk lateral S-curve,
-        # longer lookahead inside the bay so the bucket tracks parallel to the concrete walls!
-        lookahead = 4.50 if (in_fill or lip_x >= 6.40) else 2.65
-        max_yaw = 0.24 if (in_fill or lip_x >= 6.60) else 0.50
+        # then square parallel BEFORE crossing the concrete bay mouth (x = 5.40 m) so the
+        # outer corner never grazes the side wall on eccentric/twin-peak approaches!
+        lookahead = 4.60 if (in_fill or lip_x >= 5.20) else 2.25
+        max_yaw = 0.18 if (in_fill or lip_x >= 5.40) else 0.50
         des_yaw = _clamp(math.atan2(y_err, lookahead), -max_yaw, max_yaw)
         # Once inside the bay and nearly aligned laterally, square heading straight (yaw -> 0).
-        if lip_x >= 6.20 and abs(y_err) < 0.22:
-            des_yaw *= 0.45
-        gain = 1.75 if (in_fill or lip_x >= 6.20) else 2.05
+        if lip_x >= 5.60 and abs(y_err) < 0.25:
+            des_yaw *= 0.40
+        gain = 1.85 if (in_fill or lip_x >= 5.40) else 2.15
         steer = _clamp(gain * _wrap_angle(des_yaw - front_yaw), -0.46, 0.46)
 
         # Hard side-wall guard inside/near the bay (bay walls at y = +/-4.20 m, bucket half-width 1.40 m).
+        guard_y = min(2.64, self.cfg.max_abs_lane_y_m + 0.03)
         if lip_x >= BAY_FRONT_X_M - 0.60:
-            if lip_y > 2.48 and (front_yaw > -0.02 or steer > -0.05):
+            if lip_y > guard_y and (front_yaw > -0.02 or steer > -0.05):
                 steer = min(steer, -0.22)
-            elif lip_y < -2.48 and (front_yaw < 0.02 or steer < 0.05):
+            elif lip_y < -guard_y and (front_yaw < 0.02 or steer < 0.05):
                 steer = max(steer, 0.22)
         return float(steer)
 
@@ -247,7 +285,7 @@ class WideYardV7HeightmapMultiScoopTeacher:
             wheel = self.cfg.approach_wheel_rad_s
             # Gently decelerate slightly when making a wide S-curve turn so tires never scrub!
             if abs(self.target_y_m - lip_y) > 1.2 and lip_x < 5.5:
-                wheel = 2.75
+                wheel = min(wheel, 2.45)
             steer = self._compute_lane_steer(
                 lip_x=lip_x, lip_y=lip_y, front_yaw=front_yaw, target_y=self.target_y_m, in_fill=False
             )
@@ -257,12 +295,14 @@ class WideYardV7HeightmapMultiScoopTeacher:
             if (
                 lip_x >= (self.target_x_front_m - 0.30)
                 or contained_mass_kg >= 90.0
-                or self.phase_step >= 52
+                or self.phase_step >= self.cfg.max_approach_steps
             ):
                 self.phase = "fill"
                 self.phase_step = 0
                 self.peak_fill_mass_kg = contained_mass_kg
                 self.stagnant_fill_steps = 0
+                self.max_fill_lip_x_m = float(lip_x)
+                self.lip_stall_steps = 0
 
         elif self.phase == "fill":
             if contained_mass_kg > self.peak_fill_mass_kg + 12.0:
@@ -270,27 +310,44 @@ class WideYardV7HeightmapMultiScoopTeacher:
                 self.stagnant_fill_steps = 0
             else:
                 self.stagnant_fill_steps += 1
+            if lip_x > self.max_fill_lip_x_m + 0.035:
+                self.max_fill_lip_x_m = float(lip_x)
+                self.lip_stall_steps = 0
+            else:
+                self.lip_stall_steps += 1
 
             steer = self._compute_lane_steer(
                 lip_x=lip_x, lip_y=lip_y, front_yaw=front_yaw, target_y=self.target_y_m, in_fill=True
             )
             # Smooth progressive penetration + pre-curl as rocks load into the bowl!
             fill_frac = _clamp(contained_mass_kg / max(self.fill_goal_kg, 1.0), 0.0, 1.0)
-            wheel = self.cfg.fill_wheel_fast_rad_s * (1.0 - 0.42 * fill_frac)
-            if lip_x >= self.cfg.max_lip_x_m - 0.35:
-                wheel = min(wheel, 1.10)
+            wheel = self.cfg.fill_wheel_fast_rad_s * (1.0 - 0.38 * fill_frac)
+            if lip_x >= self.cfg.max_lip_x_m - 0.40:
+                wheel = min(wheel, 1.05)
             boom = self.cfg.approach_boom_rad + 0.055 * fill_frac
             # Start gently pitching bucket toe up as load builds (>220 kg) so low-friction rocks pack cleanly!
-            pre_curl = _clamp((contained_mass_kg - 200.0) / 380.0, 0.0, 1.0)
-            bucket = self.cfg.approach_bucket_rad - 0.36 * pre_curl
+            pre_curl = _clamp((contained_mass_kg - 220.0) / 480.0, 0.0, 1.0)
+            bucket = self.cfg.approach_bucket_rad - 0.34 * pre_curl
 
             # Finish filling once rich payload reached, OR deep back-wall reach achieved, OR wall near!
-            reach_target_x = min(self.cfg.max_lip_x_m, max(self.target_x_deep_m + 0.45, 9.85))
+            min_reach_x = (
+                self.cfg.residual_deep_reach_min_x_m
+                if self.bay_total_mass_kg < 1800.0
+                else 9.85
+            )
+            reach_target_x = min(self.cfg.max_lip_x_m, max(self.target_x_deep_m + 0.50, min_reach_x))
+            stagnant_mass_floor = max(360.0, 0.65 * self.fill_goal_kg)
+            near_wall_stop = (
+                (bay_wall_clearance_m <= 0.13 and lip_x >= 10.3)
+                or (bay_wall_clearance_m <= 0.055 and lip_x >= 7.0)
+            )
+            deep_physical_stall = (lip_x >= 9.0 and self.lip_stall_steps >= 8)
             done_fill = (
                 (contained_mass_kg >= self.fill_goal_kg and lip_x >= self.target_x_front_m + 0.55)
                 or (lip_x >= reach_target_x)
-                or (bay_wall_clearance_m <= 0.14 and lip_x >= 7.0)
-                or (contained_mass_kg >= 360.0 and self.stagnant_fill_steps >= 14 and lip_x >= 8.2)
+                or near_wall_stop
+                or deep_physical_stall
+                or (contained_mass_kg >= stagnant_mass_floor and self.stagnant_fill_steps >= 16 and lip_x >= 9.0)
                 or (self.phase_step >= self.cfg.max_fill_steps)
             )
             if done_fill:
@@ -299,8 +356,8 @@ class WideYardV7HeightmapMultiScoopTeacher:
 
         elif self.phase == "seal_curl":
             # Gentle forward tuck for first 0.7 s while curling (packs loose/slippery rocks into bucket!),
-            # unless very close to the back wall.
-            if self.phase_step <= 7 and lip_x < self.cfg.max_lip_x_m and bay_wall_clearance_m > 0.16:
+            # unless close to the back wall.
+            if self.phase_step <= 7 and lip_x < (self.cfg.max_lip_x_m - 0.15) and bay_wall_clearance_m > 0.16:
                 wheel = self.cfg.curl_crowd_wheel_rad_s
             else:
                 wheel = 0.0
@@ -336,5 +393,6 @@ class WideYardV7HeightmapMultiScoopTeacher:
 
 __all__ = [
     "V7HeightmapTeacherConfig",
+    "V7_QUARRY_CLEARING_TEACHER_CFG",
     "WideYardV7HeightmapMultiScoopTeacher",
 ]

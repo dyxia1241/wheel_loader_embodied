@@ -38,6 +38,20 @@ def _parse_args() -> argparse.Namespace:
     parser.add_argument("--particles", type=int, default=1600)
     parser.add_argument("--cycles", type=int, default=3)
     parser.add_argument(
+        "--episode-budget-s",
+        type=float,
+        default=None,
+        help="Total sim time budget per pile (auto-scales to max(280, 100*cycles) when omitted).",
+    )
+    parser.add_argument("--quarry-bucket", action="store_true", default=True, help="Use V7 solid quarry rock-bucket asset.")
+    parser.add_argument("--legacy-bucket", dest="quarry_bucket", action="store_false")
+    parser.add_argument(
+        "--fast-cycle-reset",
+        action="store_true",
+        default=False,
+        help="Offline collection speedup: after each physical scoop finishes clear of the bay, transfer ONLY the scooped bucket rocks to the hopper, settle remaining bay rocks 1.5 s, and respawn loader on the apron distribution for Cycle K+1.",
+    )
+    parser.add_argument(
         "--pile-bank-seeds",
         type=int,
         nargs="+",
@@ -197,6 +211,7 @@ def main() -> None:
         WideYardV7VCyclePlanner,
     )
     from wheel_loader_task.wide_yard_v7_heightmap_teacher import (
+        V7_QUARRY_CLEARING_TEACHER_CFG,
         WideYardV7HeightmapMultiScoopTeacher,
     )
     from wheel_loader_task.wide_yard_v7_vision_contract import V7EntryLocalOdomTracker
@@ -220,9 +235,16 @@ def main() -> None:
         twin_sha = teacher_sha
         default_actor = None
         twin_actor = None
-        hm_teacher = WideYardV7HeightmapMultiScoopTeacher()
+        hm_teacher = WideYardV7HeightmapMultiScoopTeacher(
+            cfg=V7_QUARRY_CLEARING_TEACHER_CFG if args.quarry_bucket else None
+        )
 
     eval_modes = tuple(args.modes) if args.modes else ALL_PILE_MODES
+    ep_budget_s = (
+        float(args.episode_budget_s)
+        if args.episode_budget_s is not None
+        else max(280.0, 100.0 * float(args.cycles))
+    )
     dt = 1.0 / 120.0
     decimation = 12
     step_dt = dt * decimation
@@ -235,9 +257,10 @@ def main() -> None:
         env_spacing=34.0,
         replicate_physics=True,
         clone_in_fabric=True,
+        use_quarry_spill_guard_bucket=bool(args.quarry_bucket),
     )
-    scene_cfg.loader.actuators["boom"].joint_velocity_limit = 0.30
-    scene_cfg.loader.actuators["bucket"].joint_velocity_limit = 0.85
+    scene_cfg.loader.actuators["boom"].joint_velocity_limit = 0.28 if args.quarry_bucket else 0.30
+    scene_cfg.loader.actuators["bucket"].joint_velocity_limit = 0.60 if args.quarry_bucket else 0.85
     scene = InteractiveScene(scene_cfg)
     sim.reset()
 
@@ -437,8 +460,8 @@ def main() -> None:
                 scene.update(dt=0.0)
 
                 planner = WideYardV7VCyclePlanner(
-                    cfg=V7VCyclePlannerConfig(target_cycles=int(args.cycles), episode_budget_s=280.0),
-                    contract=V7MultiScoopContract(target_cycles=int(args.cycles)),
+                    cfg=V7VCyclePlannerConfig(target_cycles=int(args.cycles), episode_budget_s=ep_budget_s),
+                    contract=V7MultiScoopContract(target_cycles=int(args.cycles), episode_budget_s=ep_budget_s),
                 )
                 odom = V7EntryLocalOdomTracker()
                 hyd_filter = V7HydraulicActionFilter(V7_SMOOTH_HYDRAULIC_CFG)
@@ -455,8 +478,9 @@ def main() -> None:
                 cycle_cut_lip_y = 0.0
                 cycle_spawn = (sx, sy, syaw)
                 first_cam_after_reset = True
+                fast_hopper_placed = 0
 
-                for _step_i in range(2805):
+                for _step_i in range(int(round(ep_budget_s * 10.0)) + 10):
                     if planner.is_done:
                         break
                     entering_scoop = planner.just_entered_scoop
@@ -742,6 +766,69 @@ def main() -> None:
                                 flush=True,
                             )
 
+                        if args.fast_cycle_reset:
+                            if cur_cycle >= int(args.cycles):
+                                break
+                            # Offline collection speedup: transfer ONLY the physically scooped bucket
+                            # rocks (cont_t == True) cleanly into the receiving hopper, respawn loader
+                            # on the realistic apron return pose distribution, settle remaining bay
+                            # rocks 1.5 s to static repose, and immediately start Cycle K+1!
+                            cur_rock_poses = _t(gravel.data.body_pose_w).clone()
+                            cur_rock_vels = _t(gravel.data.body_lin_vel_w).clone()
+                            scooped_indices = torch.nonzero(cont_t[0], as_tuple=False).squeeze(-1)
+                            n_sc = int(scooped_indices.numel())
+                            if n_sc > 0:
+                                idx_range = torch.arange(
+                                    fast_hopper_placed,
+                                    fast_hopper_placed + n_sc,
+                                    device=device,
+                                    dtype=torch.long,
+                                )
+                                fast_hopper_placed += n_sc
+                                cols, rows = 12, 10
+                                layer = idx_range // (cols * rows)
+                                rem_i = idx_range % (cols * rows)
+                                r_i = rem_i // cols
+                                c_i = rem_i % cols
+                                hx = 0.15 + c_i.to(torch.float32) * 0.26
+                                hy = -9.05 + r_i.to(torch.float32) * 0.27
+                                hz = 0.20 + layer.to(torch.float32) * 0.24
+                                cur_rock_poses[0, scooped_indices, 0] = hx + env_origin[0]
+                                cur_rock_poses[0, scooped_indices, 1] = hy + env_origin[1]
+                                cur_rock_poses[0, scooped_indices, 2] = hz + env_origin[2]
+                            gravel.write_body_pose_to_sim_index(body_poses=cur_rock_poses, env_ids=env_ids)
+                            gravel.write_body_com_velocity_to_sim_index(body_velocities=zero_rock_vel, env_ids=env_ids)
+
+                            # Respawn loader on exact apron return pose distribution for Cycle K+1.
+                            nsx = float(rng.uniform(-3.38, -2.85))
+                            nsy = float(rng.uniform(-0.34, 0.34))
+                            nsyaw = float(rng.uniform(-0.065, 0.065))
+                            nsp = park_pose.clone()
+                            nsp[0, 0] = nsx + env_origin[0]
+                            nsp[0, 1] = nsy + env_origin[1]
+                            nsp[0, 2] = 0.82 + env_origin[2]
+                            nsp[0, 3] = 0.0
+                            nsp[0, 4] = 0.0
+                            nsp[0, 5] = math.sin(0.5 * nsyaw)
+                            nsp[0, 6] = math.cos(0.5 * nsyaw)
+                            loader.write_root_pose_to_sim_index(root_pose=nsp, env_ids=env_ids)
+                            loader.write_root_velocity_to_sim_index(root_velocity=zero_rvel, env_ids=env_ids)
+                            loader.write_joint_position_to_sim_index(position=sp_jpos, env_ids=env_ids)
+                            loader.write_joint_velocity_to_sim_index(velocity=zero_jvel, env_ids=env_ids)
+                            prev_phys_cmd = V7PhysicalCommand(0.0, 0.0, -0.10, 0.45)
+                            for _ in range(15 * decimation):
+                                _apply_targets(prev_phys_cmd)
+                                scene.write_data_to_sim()
+                                sim.step(render=False)
+                                scene.update(dt=dt)
+                            # Advance planner directly to Cycle K+1 EXECUTE_SCOOP!
+                            planner.cycle_index = cur_cycle + 1
+                            planner._enter_stage(
+                                V7VCycleStage.EXECUTE_SCOOP,
+                                note=f"fast_reset_for_cycle_{cur_cycle + 1}",
+                            )
+                            continue
+
                     if cmd is None:
                         break
                     _step_interp(prev_phys_cmd, cmd)
@@ -763,6 +850,8 @@ def main() -> None:
         "vision_contract": contract,
         "privileged_features": False,
         "smooth_hydraulics": True,
+        "quarry_bucket": bool(args.quarry_bucket),
+        "fast_cycle_reset": bool(args.fast_cycle_reset),
         "physics_dr": bool(args.physics_dr),
         "state_dim": STATE_DIM,
         "action_dim": ACTION_DIM,
